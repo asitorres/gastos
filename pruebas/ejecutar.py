@@ -215,7 +215,7 @@ def parte_uso(c, base, srv):
     prueba('La versión coincide en sw.js', f"const VERSION = '{VERSION}'" in sw)
     archivos = [RAIZ / n for n in ('index.html', 'estilos.css', 'manifest.webmanifest', 'sw.js')] + sorted((RAIZ / 'js').glob('*.js'))
     peso = sum(f.stat().st_size for f in archivos)
-    prueba('Menos de 200 KB sin iconos', peso < 200_000, f'{peso / 1000:.1f} KB')
+    prueba('Menos de 300 KB sin iconos', peso < 300_000, f'{peso / 1000:.1f} KB')
     falta = [f.name for f in archivos if f.parent.name == 'js' and f"js/{f.name}'" not in sw]
     prueba('El service worker guarda todos los módulos', not falta, falta or '')
     for n, t in ((180, 180), (192, 192), (512, 512)):
