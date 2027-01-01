@@ -1,11 +1,12 @@
 // Guarda la app entera para usarla sin conexión. Nunca toca los datos (IndexedDB).
 // Al publicar cambios hay que subir VERSION aquí y en js/version.js.
-const VERSION = '0.1.0';
+const VERSION = '0.2.0';
 const CACHE = `gastos-app-${VERSION}`;
 const EVENTO = 'gastos-evento';
 const ARCHIVOS = [
   './', 'estilos.css', 'manifest.webmanifest',
-  'js/app.js', 'js/version.js', 'js/datos.js', 'js/dinero.js', 'js/fechas.js', 'js/iconos.js', 'js/linea.js', 'js/evento.js',
+  'js/app.js', 'js/version.js', 'js/estado.js', 'js/datos.js', 'js/dinero.js', 'js/fechas.js', 'js/ui.js', 'js/iconos.js',
+  'js/inicio.js', 'js/linea.js', 'js/lista.js', 'js/historial.js', 'js/hoja.js', 'js/categorias.js', 'js/copia.js', 'js/evento.js',
   'iconos/icono-180.png', 'iconos/icono-192.png', 'iconos/icono-512.png',
 ];
 const INICIO = new URL('./', self.registration.scope).href;

@@ -31,11 +31,15 @@ function migrar(db, tx, desde) {
     db.createObjectStore('categorias', { keyPath: 'id' });
     db.createObjectStore('cuentas', { keyPath: 'id' });
     db.createObjectStore('ajustes', { keyPath: 'clave' });
-    tx.objectStore('cuentas').add({ id: 'personal', nombre: 'Personal', orden: 0 });
-    CATEGORIAS.forEach(([id, nombre, tipo, icono], orden) => {
-      tx.objectStore('categorias').add({ id, nombre, tipo, icono, orden });
-    });
+    sembrar(tx);
   }
+}
+
+function sembrar(tx) {
+  tx.objectStore('cuentas').add({ id: 'personal', nombre: 'Personal', orden: 0 });
+  CATEGORIAS.forEach(([id, nombre, tipo, icono], orden) => {
+    tx.objectStore('categorias').add({ id, nombre, tipo, icono, orden });
+  });
 }
 
 let conexion = null;
@@ -107,18 +111,18 @@ const pedir = (peticion) => new Promise((bien, mal) => {
   peticion.onerror = () => mal(peticion.error);
 });
 
-export const cargar = () => transaccion(['movimientos', 'categorias', 'cuentas'], 'readonly', async (tx) => {
-  const [movimientos, categorias, cuentas] = await Promise.all([
-    pedir(tx.objectStore('movimientos').getAll()),
-    pedir(tx.objectStore('categorias').getAll()),
-    pedir(tx.objectStore('cuentas').getAll()),
-  ]);
-  categorias.sort((a, b) => a.orden - b.orden);
-  return { movimientos, categorias, cuentas };
+export const TODOS = ['movimientos', 'categorias', 'cuentas', 'ajustes'];
+
+// { movimientos, categorias, cuentas, ajustes }, cada uno como lista.
+export const cargar = () => transaccion(TODOS, 'readonly', async (tx) => {
+  const listas = await Promise.all(TODOS.map((a) => pedir(tx.objectStore(a).getAll())));
+  const datos = Object.fromEntries(TODOS.map((a, i) => [a, listas[i]]));
+  datos.categorias.sort((a, b) => a.orden - b.orden);
+  return datos;
 });
 
 export function comprobar(m) {
-  if (!m.id) throw new Error('Falta el identificador.');
+  if (!m.id || typeof m.id !== 'string') throw new Error('Falta el identificador.');
   if (m.tipo !== 'gasto' && m.tipo !== 'ingreso') throw new Error('Falta el tipo.');
   if (!Number.isSafeInteger(m.importe) || m.importe <= 0 || m.importe > MAXIMO) throw new Error('El importe no es válido.');
   if (!esFecha(m.fecha)) throw new Error('La fecha no es válida.');
@@ -134,6 +138,37 @@ export async function guardarMovimiento(m) {
     if (!categoria || categoria.tipo !== m.tipo) throw new Error('La categoría no es válida.');
     if (!cuenta) throw new Error('La cuenta no existe.');
     await pedir(tx.objectStore('movimientos').put(m));
-    return m;
   });
 }
+
+export const borrarMovimiento = (id) => transaccion(['movimientos'], 'readwrite', (tx) => pedir(tx.objectStore('movimientos').delete(id)));
+
+export const ponerAjuste = (clave, valor) => transaccion(['ajustes'], 'readwrite', (tx) => pedir(tx.objectStore('ajustes').put({ clave, valor })));
+
+export const guardarCategoria = (c) => transaccion(['categorias'], 'readwrite', (tx) => pedir(tx.objectStore('categorias').put(c)));
+
+// Borra la categoría y pasa sus movimientos a otra, todo o nada.
+export const borrarCategoria = (id, destino) => transaccion(['movimientos', 'categorias'], 'readwrite', async (tx) => {
+  const categorias = tx.objectStore('categorias');
+  const movimientos = tx.objectStore('movimientos');
+  const [vieja, nueva] = await Promise.all([pedir(categorias.get(id)), pedir(categorias.get(destino))]);
+  if (!vieja || !nueva || id === destino || vieja.tipo !== nueva.tipo) throw new Error('La categoría de destino no es válida.');
+  const suyos = await pedir(movimientos.index('categoria').getAll(id));
+  await Promise.all([...suyos.map((m) => pedir(movimientos.put({ ...m, categoria: destino }))), pedir(categorias.delete(id))]);
+});
+
+// Cambia todos los datos de una vez: si algo falla, quedan los anteriores.
+export const reemplazarTodo = (datos) => transaccion(TODOS, 'readwrite', async (tx) => {
+  for (const a of TODOS) {
+    const almacen = tx.objectStore(a);
+    almacen.clear();
+    for (const x of datos[a]) almacen.put(x);
+  }
+  await pedir(tx.objectStore('ajustes').count());
+});
+
+export const borrarTodo = () => transaccion(TODOS, 'readwrite', async (tx) => {
+  for (const a of TODOS) tx.objectStore(a).clear();
+  sembrar(tx);
+  await pedir(tx.objectStore('ajustes').count());
+});

@@ -1,8 +1,9 @@
 // Pruebas de cálculo, fechas y eventos. Las lanza pruebas/ejecutar.py.
 import { escribirImporte, leerImporte, MAXIMO } from '../js/dinero.js';
 import { aTexto, diasDelMes, esFecha, nombreDia, sumarDias, tituloMes } from '../js/fechas.js';
-import { eventoDePrueba, eventoMensual, reglaMensual } from '../js/evento.js';
+import { eventoMensual, reglaMensual } from '../js/evento.js';
 import { comprobar } from '../js/datos.js';
+import { diasEntre, mesAnterior } from '../js/fechas.js';
 
 const r = [];
 const igual = (nombre, real, esperado) => {
@@ -66,7 +67,6 @@ igual('evento: escapa', ev.includes('SUMMARY:a\\,b\\;c\\\\d\\n'), true);
 igual('evento: líneas de 75 octetos', ev.split('\r\n').every((l) => new TextEncoder().encode(l).length <= 75), true);
 igual('evento: solo CRLF', /[^\r]\n/.test(ev), false);
 igual('evento: sello', /\r\nDTSTAMP:\d{8}T\d{6}Z\r\n/.test(ev), true);
-igual('evento de prueba: pasado mañana', eventoDePrueba('2026-12-31').includes('DTSTART:20270102T100000'), true);
 
 const m = { id: 'x', tipo: 'gasto', importe: 100, fecha: '2027-01-01' };
 comprobar(m);
@@ -75,5 +75,30 @@ lanza('guardar: cero', () => comprobar({ ...m, importe: 0 }));
 lanza('guardar: texto', () => comprobar({ ...m, importe: '100' }));
 lanza('guardar: fecha falsa', () => comprobar({ ...m, fecha: '2027-02-30' }));
 lanza('guardar: tipo falso', () => comprobar({ ...m, tipo: 'otro' }));
+
+
+igual('días entre años', diasEntre('2026-12-31', '2027-01-30'), 30);
+igual('días con cambio de hora', diasEntre('2027-03-01', '2027-04-01'), 31);
+igual('mes anterior a enero', mesAnterior('2027-01'), '2026-12');
+
+// inicio.js, historial.js y copia.js necesitan la página: se cargan con los elementos mínimos.
+const html = await (await fetch('../index.html')).text();
+document.body.innerHTML = new DOMParser().parseFromString(html, 'text/html').body.innerHTML;
+const { comparar } = await import('../js/inicio.js');
+const { diasSinCopia } = await import('../js/copia.js');
+const g = (fecha, importe, tipo = 'gasto') => ({ fecha, importe, tipo });
+const lista = [g('2027-02-10', 500), g('2027-02-28', 100), g('2027-01-10', 300), g('2027-01-28', 50), g('2027-01-31', 1000), g('2027-01-05', 2000, 'ingreso')];
+const comp = (dia, vista) => { const c = comparar(lista, dia, vista); return [c.ahora, c.antes, c.corte, c.entero]; };
+igual('comparar hasta el mismo día', comp('2027-02-10'), [500, 300, 10, false]);
+igual('comparar el último día: mes anterior entero', comp('2027-02-28'), [600, 1350, 31, true]);
+igual('comparar el balance', comp('2027-02-10', 'balance'), [-500, 1700, 10, false]);
+igual('comparar con un mes más corto', (({ corte, entero }) => [corte, entero])(comparar(lista, '2027-03-30')), [28, true]);
+igual('comparar el 29 de febrero', (({ corte, entero }) => [corte, entero])(comparar(lista, '2028-02-29')), [31, true]);
+igual('comparar el 31 de marzo', (({ corte, hasta }) => [corte, hasta])(comparar(lista, '2027-03-31')), [28, '2027-02-28']);
+igual('comparar el 31 de diciembre', (({ corte, hasta }) => [corte, hasta])(comparar(lista, '2027-12-31')), [30, '2027-11-30']);
+igual('comparar en enero', comparar([g('2026-12-10', 70)], '2027-01-15').antes, 70);
+const creado = new Date(2027, 0, 1, 23, 50).getTime();
+igual('sin copia: cuenta desde el primero apuntado', diasSinCopia([{ creado }, { creado: creado + 1e9 }], undefined, '2027-01-31'), 30);
+igual('sin movimientos no avisa', diasSinCopia([], '2020-01-01', '2027-01-31'), 0);
 
 window.resultado = r;

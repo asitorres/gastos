@@ -1,5 +1,5 @@
 // Genera un evento de calendario (.ics) que se repite cada mes, a las 10:00, con alerta.
-import { partes, sumarDias } from './fechas.js';
+import { partes } from './fechas.js';
 
 const escapar = (t) => String(t).replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
 
@@ -56,12 +56,15 @@ export function eventoMensual({ uid, titulo, fecha, diasAntes, ahora = new Date(
   ].map(plegar).join('\r\n');
 }
 
-// Evento de prueba: pasado mañana, para que la alerta de un día antes suene mañana a las 10:00.
-export function eventoDePrueba(hoy) {
-  return eventoMensual({
-    uid: `prueba-${Date.now()}@gastos`,
-    titulo: 'Prueba de Gastos',
-    fecha: sumarDias(hoy, 2),
-    diasAntes: 1,
-  });
+// Abre el evento en Calendario. Lo usarán las suscripciones.
+export async function abrirEnCalendario(texto, nombre) {
+  // iOS reconoce mejor un evento con dirección propia. La sirve el service worker, sin salir del iPhone.
+  if (!navigator.serviceWorker?.controller) throw new Error('El uso sin conexión aún se está preparando. Cierra la app, ábrela y repite.');
+  const url = new URL(`evento/${Date.now()}.ics`, document.baseURI).href;
+  await caches.delete('gastos-evento');
+  const cache = await caches.open('gastos-evento');
+  await cache.put(url, new Response(texto, {
+    headers: { 'Content-Type': 'text/calendar; charset=utf-8', 'Content-Disposition': `inline; filename="${nombre}"` },
+  }));
+  location.assign(url);
 }

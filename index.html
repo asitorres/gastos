@@ -23,25 +23,77 @@
 <div id="avisos"></div>
 
 <main id="inicio" class="pantalla">
-  <h1 id="mes"></h1>
-  <p class="rotulo">Gastado este mes</p>
+  <header class="cabecera">
+    <h1 id="mes"></h1>
+    <button type="button" data-ir="ajustes" data-icono="ajustes" aria-label="Ajustes"></button>
+  </header>
+  <p id="rotulo-total" class="rotulo"></p>
   <p id="total" class="total"></p>
-  <p class="ingresos"><span>Ingresos</span> <span id="ingresos"></span></p>
+  <p id="comparacion" class="nota"></p>
+  <div class="segmentos" role="radiogroup" aria-label="Qué total se muestra">
+    <label><input type="radio" name="vista" value="gastos">Gastos</label>
+    <label><input type="radio" name="vista" value="balance">Balance</label>
+  </div>
   <div id="linea"></div>
+  <dl class="sumas">
+    <div id="suma-gastos"><dt>Gastos</dt><dd id="gastos"></dd></div>
+    <div><dt>Ingresos</dt><dd id="ingresos"></dd></div>
+  </dl>
+  <p id="vacio" class="vacio" hidden>Aún no hay movimientos. Añade el primero con el botón +.</p>
+  <section id="bloque-proximos" hidden>
+    <h2>Próximos</h2>
+    <div id="proximos"></div>
+    <button type="button" id="ver-proximos" class="enlace"></button>
+  </section>
+  <section id="bloque-ultimos" hidden>
+    <h2>Últimos movimientos</h2>
+    <div id="ultimos"></div>
+    <button type="button" class="enlace" data-ir="historial">Ver todo el historial</button>
+  </section>
+</main>
+
+<main id="historial" class="pantalla" hidden>
+  <header class="cabecera">
+    <h1>Historial</h1>
+    <button type="button" data-ir="ajustes" data-icono="ajustes" aria-label="Ajustes"></button>
+  </header>
+  <input id="buscar" type="search" placeholder="Nota, categoría o importe" aria-label="Buscar" autocomplete="off" enterkeyhint="search">
+  <div class="filtros">
+    <select id="filtro-tipo" aria-label="Filtrar por tipo">
+      <option value="">Tipo</option>
+      <option value="gasto">Gastos</option>
+      <option value="ingreso">Ingresos</option>
+    </select>
+    <select id="filtro-mes" aria-label="Filtrar por mes"></select>
+    <select id="filtro-categoria" aria-label="Filtrar por categoría"></select>
+  </div>
+  <div class="resumen">
+    <p id="resumen" role="status"></p>
+    <button type="button" id="quitar-filtros" class="enlace" hidden>Quitar filtros</button>
+  </div>
+  <dl class="sumas">
+    <div><dt>Gastos</dt><dd id="suma-gasto"></dd></div>
+    <div><dt>Ingresos</dt><dd id="suma-ingreso"></dd></div>
+  </dl>
+  <p id="sin-resultados" class="vacio" hidden></p>
   <div id="lista"></div>
-  <div id="fin-lista"></div>
 </main>
 
 <main id="ajustes" class="pantalla" hidden>
   <h1>Ajustes</h1>
 
-  <h2>Prueba de Calendario</h2>
-  <p class="nota">Crea un evento mensual a las 10:00 que empieza pasado mañana, con alerta un día antes. Prueba la primera forma y, si no funciona, las otras.</p>
   <div class="grupo">
-    <button type="button" class="fila" data-evento="abrir">Abrir en Calendario</button>
-    <button type="button" class="fila" data-evento="compartir">Compartir el evento</button>
-    <button type="button" class="fila" data-evento="descargar">Descargar el evento</button>
+    <button type="button" class="fila" data-ir="ajustes-categorias" data-icono="seguir">Categorías</button>
   </div>
+
+  <h2>Copia de tus datos</h2>
+  <div class="grupo">
+    <div class="fila"><span>Última copia</span><span class="valor" id="ultima-copia"></span></div>
+    <button type="button" class="fila accion" id="exportar">Exportar todo</button>
+    <button type="button" class="fila accion" id="importar">Importar una copia</button>
+  </div>
+  <input type="file" id="archivo" accept=".json,application/json" hidden>
+  <p class="nota">Los datos solo están en este dispositivo. Guarda la copia en Archivos o en otro lugar seguro.</p>
 
   <h2>Estado</h2>
   <dl class="grupo">
@@ -50,21 +102,33 @@
     <div class="fila"><dt>Datos protegidos</dt><dd id="protegidos">Comprobando</dd></div>
     <div class="fila"><dt>Versión</dt><dd id="version"></dd></div>
   </dl>
-  <p class="nota" id="nota-protegidos" hidden>El iPhone podría borrar los datos si se queda sin espacio. Con la app instalada en la pantalla de inicio, el riesgo es menor.</p>
-  <p class="nota">Los datos solo están en este dispositivo.</p>
+  <p class="nota" id="nota-protegidos" hidden>El iPhone podría borrar los datos si se queda sin espacio. Exporta una copia de vez en cuando.</p>
+
+  <div class="grupo separado">
+    <button type="button" class="fila" id="vaciar">Borrar todos los datos</button>
+  </div>
+</main>
+
+<main id="ajustes-categorias" class="pantalla" hidden>
+  <button type="button" class="volver" data-ir="ajustes" data-icono="volver">Ajustes</button>
+  <h1>Categorías</h1>
+  <h2>Gasto</h2>
+  <div class="grupo" id="cat-gasto"></div>
+  <button type="button" class="enlace" data-nueva="gasto">Añadir categoría de gasto</button>
+  <h2>Ingreso</h2>
+  <div class="grupo" id="cat-ingreso"></div>
+  <button type="button" class="enlace" data-nueva="ingreso">Añadir categoría de ingreso</button>
 </main>
 
 <nav aria-label="Principal">
-  <button type="button" data-ir="inicio" aria-current="page"><span>Inicio</span></button>
-  <button type="button" id="anadir" aria-label="Añadir movimiento"></button>
-  <button type="button" data-ir="ajustes"><span>Ajustes</span></button>
+  <button type="button" data-ir="inicio" data-icono="inicio" aria-current="page"><span>Inicio</span></button>
+  <button type="button" id="anadir" data-icono="mas" aria-label="Añadir movimiento"></button>
+  <button type="button" data-ir="historial" data-icono="lista"><span>Historial</span></button>
 </nav>
 
-<dialog id="hoja" aria-labelledby="titulo-hoja">
+<dialog id="hoja" class="hoja" aria-labelledby="titulo-hoja">
   <form id="formulario" novalidate>
-    <header>
-      <h2 id="titulo-hoja">Nuevo movimiento</h2>
-    </header>
+    <h2 id="titulo-hoja" tabindex="-1"></h2>
     <div class="cuerpo">
       <div class="importe">
         <input id="importe" type="text" inputmode="decimal" autocomplete="off" placeholder="0,00" aria-label="Importe en euros" aria-describedby="lectura">
@@ -74,18 +138,40 @@
       <div id="categorias"></div>
       <label class="campo">Fecha <input id="fecha" type="date" required></label>
       <label class="campo">Nota <input id="nota" type="text" maxlength="120" autocomplete="off" enterkeyhint="done" placeholder="Opcional"></label>
+      <button type="button" id="borrar" class="enlace" hidden>Borrar movimiento</button>
     </div>
     <footer>
-      <p id="error" role="alert"></p>
+      <p id="error" class="error" role="alert"></p>
       <div class="botones">
         <button type="button" id="cancelar">Cancelar</button>
-        <button type="submit" id="guardar">Guardar</button>
+        <button type="submit" id="guardar" class="principal">Guardar</button>
       </div>
     </footer>
   </form>
 </dialog>
 
-<p id="hecho" role="status"></p>
+<dialog id="hoja-cat" class="hoja" aria-labelledby="titulo-cat">
+  <form id="form-cat" novalidate>
+    <h2 id="titulo-cat" tabindex="-1"></h2>
+    <div class="cuerpo">
+      <label class="campo">Nombre <input id="nombre-cat" type="text" maxlength="20" autocomplete="off" enterkeyhint="done"></label>
+      <fieldset>
+        <legend>Icono</legend>
+        <div id="iconos" class="rejilla iconos"></div>
+      </fieldset>
+      <button type="button" id="borrar-cat" class="enlace">Borrar categoría</button>
+    </div>
+    <footer>
+      <p id="error-cat" class="error" role="alert"></p>
+      <div class="botones">
+        <button type="button" id="cancelar-cat">Cancelar</button>
+        <button type="submit" id="guardar-cat" class="principal">Guardar</button>
+      </div>
+    </footer>
+  </form>
+</dialog>
+
+<div id="hecho" role="status"></div>
 <noscript>Esta app necesita JavaScript.</noscript>
 </body>
 </html>

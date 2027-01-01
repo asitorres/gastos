@@ -46,3 +46,11 @@ export function nombreDia(fecha, ref = hoy()) {
   const { anio } = partes(fecha);
   return anio === partes(ref).anio ? texto : `${texto} de ${anio}`;
 }
+
+// Días enteros entre dos fechas (b - a).
+export const diasEntre = (a, b) => Math.round((aFecha(b) - aFecha(a)) / 86_400_000);
+
+export function mesAnterior(mes) {
+  const [anio, m] = mes.split('-').map(Number);
+  return m === 1 ? `${anio - 1}-12` : `${anio}-${dos(m - 1)}`;
+}
