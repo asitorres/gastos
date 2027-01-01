@@ -1,0 +1,9 @@
+revision/
+node_modules/
+.DS_Store
+# Copias de datos exportadas: el repositorio es público
+gastos-copia*.json
+*.copia.json
+copias/
+# Ajustes locales de Claude
+.claude/settings.local.json
