@@ -1,4 +1,4 @@
-// Hoja de una suscripción o de otro cobro que se repite: crear, editar, pausar, dar de baja y avisar.
+// Hoja para crear y editar una suscripción u otro cobro que se repite, y lo que se hace con ella: pausar, dar de baja, borrar y avisar.
 import { anotarCambio, estado, recargar } from './estado.js';
 import { $, avisarError, crear, hayDeshacerPendiente, plural, preguntar, quitarHecho } from './ui.js';
 import { cambiarRecurrente, guardarRecurrente } from './datos.js';
@@ -97,12 +97,6 @@ export function abrirRecurrente(r, inicial = {}) {
   const color = borrador.color ?? COLORES[estado.recurrentes.length % COLORES.length];
   for (const i of document.querySelectorAll('[name=color]')) i.checked = i.value === color;
 
-  $('acciones-rec').hidden = !r;
-  $('hay-cambios').hidden = true;
-  $('pausar-rec').hidden = r?.estado !== 'activa';
-  $('reactivar-rec').hidden = !r || r.estado === 'activa';
-  $('baja-rec').hidden = !r || r.estado === 'cancelada';
-  pintarEvento();
   pintarInsignia();
   ajustarCampos();
   $('lectura-rec').textContent = '';
@@ -119,31 +113,12 @@ function pintarInsignia() {
 }
 const colorElegido = () => (borrador.suscripcion && !borrador.servicio ? new FormData($('form-rec')).get('color') : null);
 
-const EXPLICA = {
+export const EXPLICA = {
   anadir: () => 'El aviso aún no está en Calendario.',
   borrar: (r) => `El aviso de «${r.nombre}» sigue en Calendario. Bórralo allí.`,
   corregir: () => 'La suscripción ha cambiado. Borra el evento anterior en Calendario y añade el nuevo.',
   confirmar: () => 'Has abierto el aviso en Calendario. Confirma que está añadido y que no queda ninguno anterior.',
 };
-
-function pintarEvento() {
-  const r = original;
-  const pendiente = r && eventoPendiente(r, hoy());
-  const conAviso = r?.estado === 'activa' && r.aviso && siguiente(r);
-  $('bloque-evento').hidden = !pendiente && !conAviso;
-  $('abrir-evento').hidden = !conAviso;
-  $('evento-hecho').hidden = pendiente !== 'borrar' && pendiente !== 'confirmar';
-  $('evento-hecho').textContent = pendiente === 'borrar' ? 'Ya lo he borrado' : 'Ya está añadido';
-  $('texto-evento').textContent = pendiente ? EXPLICA[pendiente](r) : 'El aviso está en Calendario. Si lo abres otra vez, borra antes el anterior.';
-}
-
-// Las acciones usan lo guardado: con cambios a medias, primero hay que guardar.
-function hayCambios() {
-  if (!original) return;
-  $('bloque-evento').hidden = true;
-  $('acciones-rec').hidden = true;
-  $('hay-cambios').hidden = false;
-}
 
 function periodoElegido() {
   const v = $('periodo-rec').value;
@@ -228,21 +203,11 @@ function cerrar() {
   if (incierto) releer();
 }
 
-async function escribir(tarea, mensaje) {
-  ocupado(true);
-  try {
-    await tarea();
-  } catch (e) {
-    console.error(e);
-    incierto ||= Boolean(e?.incierto);
-    $('error-rec').textContent = incierto ? 'No se sabe si se ha guardado. Repítelo: no se duplicará.'
-      : e?.name === 'QuotaExceededError' ? 'No se ha guardado: el iPhone no tiene espacio libre.'
-      : 'No se ha podido guardar. Inténtalo otra vez.';
-    return false;
-  } finally {
-    ocupado(false);
-  }
-  $('hoja-rec').close();
+const fallo = (e, incierto) => (incierto ? 'No se sabe si se ha guardado. Repítelo: no se duplicará.'
+  : e?.name === 'QuotaExceededError' ? 'No se ha guardado: el iPhone no tiene espacio libre.'
+  : 'No se ha podido guardar. Inténtalo otra vez.');
+
+async function refrescar(mensaje) {
   estado.listo = false;
   try {
     await recargar(mensaje);
@@ -250,6 +215,37 @@ async function escribir(tarea, mensaje) {
     console.error(e);
     releer();
   }
+}
+
+async function escribir(tarea, mensaje) {
+  ocupado(true);
+  try {
+    await tarea();
+  } catch (e) {
+    console.error(e);
+    incierto ||= Boolean(e?.incierto);
+    $('error-rec').textContent = fallo(e, incierto);
+    return false;
+  } finally {
+    ocupado(false);
+  }
+  $('hoja-rec').close();
+  await refrescar(mensaje);
+  return true;
+}
+
+// Lo mismo, sin la hoja: desde la ficha.
+async function aplicar(tarea, mensaje) {
+  quitarHecho();
+  try {
+    await tarea();
+  } catch (e) {
+    console.error(e);
+    avisarError(fallo(e, e?.incierto));
+    if (e?.incierto) releer();
+    return false;
+  }
+  await refrescar(mensaje);
   return true;
 }
 
@@ -316,7 +312,7 @@ async function cambiarEvento(id, cambiar) {
   document.dispatchEvent(new Event('repintar'));
 }
 
-async function eventoHecho(id) {
+export async function eventoHecho(id) {
   try {
     await cambiarEvento(id, (r) => (eventoPendiente(r, hoy()) === 'borrar' ? { evento: null, porConfirmar: false } : { porConfirmar: false }));
   } catch (e) {
@@ -325,7 +321,7 @@ async function eventoHecho(id) {
   }
 }
 
-async function abrirEvento(id) {
+export async function abrirEvento(id) {
   const r = estado.recurrentes.find((x) => x.id === id);
   const fecha = r && siguiente(r);
   if (!fecha) return;
@@ -342,12 +338,11 @@ async function abrirEvento(id) {
   await confirmarEvento(r, 'confirmar', Boolean(r.evento));
 }
 
-async function cambiarEstado(nuevo) {
-  const { id, nombre } = original;
+export async function cambiarEstado({ id, nombre }, nuevo) {
   const dia = hoy();
   const ayer = sumarDias(dia, -1);
   const mensaje = `${nombre}: ${{ activa: 'activa otra vez', pausada: 'en pausa', cancelada: 'de baja' }[nuevo]}`;
-  if (await escribir(() => cambiarRecurrente(id, dia, (r) => ({
+  if (await aplicar(() => cambiarRecurrente(id, dia, (r) => ({
     ...r,
     estado: nuevo,
     // Al reactivar no se apuntan los cobros que cayeron durante la pausa.
@@ -355,34 +350,22 @@ async function cambiarEstado(nuevo) {
   })), mensaje)) await recordarEvento(id);
 }
 
-$('pausar-rec').onclick = () => cambiarEstado('pausada');
-$('reactivar-rec').onclick = () => cambiarEstado('activa');
-$('baja-rec').onclick = async () => {
-  const r = original;
+export async function darDeBaja(r) {
   if (await preguntar({
     titulo: `Dar de baja «${r.nombre}»`,
     texto: `Deja de apuntar cobros y conserva los anteriores.${r.suscripcion ? ' La app no cancela el servicio: hazlo también con la empresa.' : ''}`,
     botones: [{ texto: 'Dar de baja', valor: 'si', principal: true }],
-  })) await cambiarEstado('cancelada');
-};
-$('borrar-rec').onclick = async () => {
-  const r = original;
-  if (await preguntar({
+  })) await cambiarEstado(r, 'cancelada');
+}
+
+// Devuelve si se ha borrado.
+export async function borrarRecurrente(r) {
+  return Boolean(await preguntar({
     titulo: `Borrar «${r.nombre}»`,
     texto: `Se quita de la lista. Los movimientos ya apuntados se conservan.${r.evento ? ' Borra también su aviso en Calendario.' : ''}`,
     botones: [{ texto: 'Borrar', valor: 'si', principal: true }],
-  })) await escribir(() => cambiarRecurrente(r.id, hoy(), () => null), `${r.nombre}: borrado`);
-};
-$('abrir-evento').onclick = async () => {
-  const { id } = original;
-  $('hoja-rec').close();
-  await abrirEvento(id);
-};
-$('evento-hecho').onclick = async () => {
-  const { id } = original;
-  $('hoja-rec').close();
-  await eventoHecho(id);
-};
+  })) && aplicar(() => cambiarRecurrente(r.id, hoy(), () => null), `${r.nombre}: borrado`);
+}
 
 $('form-rec').onsubmit = guardar;
 $('cancelar-rec').onclick = cerrar;
@@ -397,4 +380,3 @@ $('nombre-rec').oninput = pintarInsignia;
 $('colores').onchange = pintarInsignia;
 for (const c of ['fecha-rec', 'periodo-rec', 'unidad-rec', 'fin-rec', 'ultimo-rec']) $(c).addEventListener('change', ajustarCampos);
 $('cada-rec').oninput = ajustarCampos;
-for (const t of ['input', 'change']) $('form-rec').addEventListener(t, hayCambios);

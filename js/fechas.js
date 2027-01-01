@@ -68,3 +68,11 @@ export function sumarMeses(mes, n) {
   const i = anio * 12 + m - 1 + n;
   return `${Math.floor(i / 12)}-${dos((i % 12) + 1)}`;
 }
+
+// "Hoy", "Mañana", "En 9 días" o, si falta más de dos semanas, "3 feb"
+export function cuandoLlega(fecha, ref = hoy()) {
+  const d = diasEntre(ref, fecha);
+  if (d === 0) return 'Hoy';
+  if (d === 1) return 'Mañana';
+  return d > 1 && d <= 14 ? `En ${d} días` : fechaCorta(fecha, ref);
+}

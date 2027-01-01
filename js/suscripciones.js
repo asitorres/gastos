@@ -3,7 +3,7 @@ import { estado } from './estado.js';
 import { $, crear } from './ui.js';
 import { escribirImporte } from './dinero.js';
 import { diasEntre, fechaCorta } from './fechas.js';
-import { icono, insignia } from './iconos.js';
+import { distintivo, insignia } from './iconos.js';
 import { SERVICIOS } from './servicios.js';
 import { costeAnual, costeMensual, eventoPendiente, siguienteCobro, textoPeriodo } from './recurrencia.js';
 import { normalizar } from './historial.js';
@@ -41,7 +41,7 @@ function fila(r) {
   if (pendiente) que.append(crear('small', 'pendiente', PENDIENTE[pendiente]));
   const cuanto = crear('span', `cuanto ${r.tipo}`, escribirImporte(costeMensual(r), r.tipo === 'ingreso' ? '+' : ''));
   if (!mensual) cuanto.append(crear('small', '', 'al mes'));
-  b.append(r.suscripcion ? insignia(r) : icono(estado.categorias.get(r.categoria)?.icono), que, cuanto);
+  b.append(distintivo(r, estado.categorias.get(r.categoria)), que, cuanto);
   li.append(b);
   return li;
 }

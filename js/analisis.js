@@ -1,8 +1,10 @@
-// Análisis: ingresos y gastos, categorías, evolución mensual y peso de las suscripciones.
+// Análisis, en tarjetas: gasto del periodo, evolución mensual, categorías, balance y peso de las suscripciones.
 import { estado } from './estado.js';
 import { $, crear } from './ui.js';
 import { escribirImporte } from './dinero.js';
-import { nombreMes, sumarMeses } from './fechas.js';
+import { diasDelMes, nombreMes, partes, sumarMeses } from './fechas.js';
+import { lineaDelMes } from './linea.js';
+import { previstos } from './recurrencia.js';
 import { icono, svg } from './iconos.js';
 
 // Los gastos fijos que no son suscripciones no llevan ni servicio ni color.
@@ -51,16 +53,90 @@ export function barra(porcentaje, c = '') {
   return b;
 }
 
+// Cuánto ha subido o bajado, con su flecha. Gastar menos es mejor; en el balance, tener más.
+export function diferencia(cambio, texto, masEsMejor = false) {
+  if (!cambio) return [];
+  const s = crear('span', `diferencia ${cambio > 0 === masEsMejor ? 'mejor' : 'peor'}`);
+  s.append(icono(cambio > 0 ? 'sube' : 'baja'), crear('span', 'oculto', cambio > 0 ? 'Más:' : 'Menos:'), texto);
+  return [s];
+}
+const enPorcentaje = (ahora, antes) => {
+  if (!antes) return [];
+  const cambio = Math.abs(ahora - antes);
+  return diferencia(ahora - antes, cambio >= antes * 10 ? '>999 %' : porcentaje(cambio, antes));
+};
+
+// El mismo tramo del periodo anterior: a mitad de mes se compara con la mitad del otro.
+export function finAnterior(dia, cuantos) {
+  const { anio, mes, dia: d } = partes(dia);
+  const previo = sumarMeses(dia.slice(0, 7), -cuantos);
+  const largo = diasDelMes(...previo.split('-').map(Number));
+  return `${previo}-${String(d === diasDelMes(anio, mes) ? largo : Math.min(d, largo)).padStart(2, '0')}`;
+}
+
 let cuantos = 1;
+let categoria = ''; // Filtro; vacío, todas.
 
 export function pintarAnalisis() {
-  const a = analizar(estado.movimientos, estado.dia, cuantos);
-  const balance = a.ingreso - a.gasto;
-  const mayor = Math.max(a.ingreso, a.gasto, 1);
+  const { dia, movimientos } = estado;
+  const completo = analizar(movimientos, dia, cuantos);
+  if (!estado.categorias.has(categoria)) categoria = '';
+  pintarFiltro(completo.categorias.map((c) => c.id));
+
+  const suyos = categoria ? movimientos.filter((m) => m.categoria === categoria) : movimientos;
+  const a = categoria ? analizar(suyos, dia, cuantos) : completo;
+  const corte = finAnterior(dia, cuantos);
+  // Solo se compara si ya había datos al empezar el periodo anterior.
+  const inicioAnterior = sumarMeses(a.meses[0].mes, -cuantos);
+  const hayAntes = movimientos.length > 0 && movimientos.at(-1).fecha.slice(0, 7) <= inicioAnterior;
+  const antes = hayAntes ? analizar(suyos, corte, cuantos) : null;
+
+  const mes = nombreMes(dia);
   const desde = a.meses[0].mes;
-  $('rango-analisis').textContent = cuantos === 1 ? `${mayuscula(nombreMes(estado.dia))}, hasta hoy` : `De ${conAnio(desde)} a ${conAnio(a.meses.at(-1).mes)}, hasta hoy`;
-  $('balance-analisis').textContent = escribirImporte(balance);
-  $('balance-analisis').classList.toggle('largo', Math.abs(balance) >= 100_000_00);
+  $('titulo-gasto').textContent = cuantos === 1 ? `Gasto de ${mes}` : `Gasto de ${cuantos} meses`;
+  ponerTotal('gasto-analisis', a.gasto);
+  $('cambio-gasto').replaceChildren(...(antes ? enPorcentaje(a.gasto, antes.gasto) : []));
+  $('rango-analisis').textContent = cuantos === 1
+    ? `Hasta hoy.${antes ? ` En ${nombreMes(corte)}, hasta el día ${partes(corte).dia}: ${escribirImporte(antes.gasto)}` : ''}`
+    : `De ${conAnio(desde)} a hoy. Media: ${escribirImporte(Math.round(a.gasto / cuantos))} al mes`;
+  const finDeMes = `${dia.slice(0, 7)}-${diasDelMes(partes(dia).anio, partes(dia).mes)}`;
+  $('linea').hidden = cuantos > 1;
+  $('linea').replaceChildren(...(cuantos > 1 ? [] : [lineaDelMes([
+    ...suyos.filter((m) => m.fecha.startsWith(dia.slice(0, 7))),
+    ...previstos(estado.recurrentes, dia, finDeMes).filter((m) => !categoria || m.categoria === categoria),
+  ], dia)]));
+
+  // Con un solo mes no habría evolución: se ven los 6 últimos.
+  const { meses } = cuantos === 1 ? analizar(suyos, dia, 6) : a;
+  $('evolucion').replaceChildren(columnas(meses));
+  document.querySelector('#analisis .leyenda').hidden = Boolean(categoria);
+  $('cifras').hidden = Boolean(categoria);
+  $('tabla-meses').parentElement.classList.toggle('apretada', meses.some((m) => Math.max(m.gasto, m.ingreso) >= 10_000_00));
+  $('tabla-meses').replaceChildren(...[...meses].reverse().map((m) => {
+    const tr = crear('tr');
+    const th = crear('th', '', corto(m.mes));
+    th.scope = 'row';
+    tr.append(th, crear('td', '', escribirImporte(m.gasto)), crear('td', m.ingreso ? 'hay' : '', escribirImporte(m.ingreso)), crear('td', '', escribirImporte(m.ingreso - m.gasto)));
+    return tr;
+  }));
+
+  for (const t of ['bloque-categorias', 'bloque-balance', 'bloque-peso']) $(t).hidden = Boolean(categoria);
+  if (categoria) return;
+
+  $('sin-gastos').hidden = a.gasto > 0;
+  $('nota-categorias').hidden = !antes || !a.gasto;
+  const deAntes = new Map(antes?.categorias.map((c) => [c.id, c.importe]));
+  $('por-categoria').replaceChildren(...a.categorias.map(({ id, importe }) => {
+    const c = estado.categorias.get(id);
+    const li = crear('li', 'medida');
+    const d = crear('div', 'linea-medida');
+    d.append(icono(c?.icono), crear('span', 'que', c?.nombre ?? 'Sin categoría'), ...enPorcentaje(importe, deAntes.get(id)), crear('span', 'cuanto', escribirImporte(importe)));
+    li.append(d, barra((importe * 100) / a.gasto));
+    return li;
+  }));
+
+  const mayor = Math.max(a.ingreso, a.gasto, 1);
+  ponerTotal('balance-analisis', a.ingreso - a.gasto);
   $('ingresos-frente').replaceChildren(
     ...[['Ingresos', a.ingreso, 'ingreso'], ['Gastos', a.gasto, '']].flatMap(([t, v, c]) => {
       const d = crear('div', 'linea-medida');
@@ -68,36 +144,41 @@ export function pintarAnalisis() {
       return [d, barra((v * 100) / mayor, c)];
     }));
 
-  $('sin-gastos').hidden = a.gasto > 0;
-  $('por-categoria').replaceChildren(...a.categorias.map(({ id, importe }) => {
-    const c = estado.categorias.get(id);
-    const li = crear('li', 'medida');
-    const d = crear('div', 'linea-medida');
-    d.append(icono(c?.icono), crear('span', 'que', c?.nombre ?? 'Sin categoría'), crear('span', 'parte', porcentaje(importe, a.gasto)), crear('span', 'cuanto', escribirImporte(importe)));
-    li.append(d, barra((importe * 100) / a.gasto));
-    return li;
-  }));
-
   $('bloque-peso').hidden = !a.gasto;
   $('peso').textContent = porcentaje(a.suscripciones, a.gasto);
   $('barra-peso').replaceChildren(barra(a.gasto ? (a.suscripciones * 100) / a.gasto : 0));
   $('nota-peso').textContent = `${escribirImporte(a.suscripciones)} de ${escribirImporte(a.gasto)} gastados`;
-
-  $('bloque-evolucion').hidden = cuantos === 1;
-  if (cuantos > 1) {
-    $('evolucion').replaceChildren(columnas(a.meses));
-    $('tabla-meses').parentElement.classList.toggle('apretada', a.meses.some((m) => Math.max(m.gasto, m.ingreso) >= 100_000_00));
-    $('tabla-meses').replaceChildren(...[...a.meses].reverse().map((m) => {
-      const tr = crear('tr');
-      const th = crear('th', '', corto(m.mes));
-      th.scope = 'row';
-      tr.append(th, crear('td', '', escribirImporte(m.gasto)), crear('td', m.ingreso ? 'hay' : '', escribirImporte(m.ingreso)), crear('td', '', escribirImporte(m.ingreso - m.gasto)));
-      return tr;
-    }));
-  }
 }
 
-const mayuscula = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+function ponerTotal(id, v) {
+  $(id).textContent = escribirImporte(v);
+  $(id).classList.toggle('largo', Math.abs(v) >= 100_000_00);
+}
+
+// Solo las categorías con gasto en el periodo, de mayor a menor, y la elegida.
+function pintarFiltro(ids) {
+  const caja = $('filtro-analisis');
+  const lista = ['', ...ids, ...(categoria && !ids.includes(categoria) ? [categoria] : [])];
+  const clave = lista.map((id) => `${id}:${estado.categorias.get(id)?.nombre}`).join('|');
+  caja.hidden = lista.length < 3;
+  if (caja.dataset.clave !== clave) {
+    const x = caja.scrollLeft;
+    caja.dataset.clave = clave;
+    caja.replaceChildren(...lista.map((id) => {
+      const c = estado.categorias.get(id);
+      const l = crear('label');
+      const i = crear('input');
+      i.type = 'radio';
+      i.name = 'categoria-analisis';
+      i.value = id;
+      l.append(i, ...(id ? [icono(c?.icono)] : []), crear('span', '', id ? c?.nombre ?? 'Sin categoría' : 'Todas'));
+      return l;
+    }));
+    caja.scrollLeft = x;
+  }
+  for (const i of caja.querySelectorAll('input')) i.checked = i.value === categoria;
+}
+
 const conAnio = (mes) => `${nombreMes(`${mes}-01`)} de ${mes.slice(0, 4)}`;
 const corto = (mes) => `${nombreMes(`${mes}-01`).slice(0, 3)} ${mes.slice(2, 4)}`;
 
@@ -130,3 +211,7 @@ for (const r of document.querySelectorAll('[name=periodo]')) {
     pintarAnalisis();
   };
 }
+$('filtro-analisis').onchange = (e) => {
+  categoria = e.target.value;
+  pintarAnalisis();
+};

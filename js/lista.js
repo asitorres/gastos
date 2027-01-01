@@ -1,13 +1,14 @@
 // Lista de movimientos agrupada por días. Se pinta por tandas: con 5.000 sigue siendo fluida.
 import { estado } from './estado.js';
 import { crear } from './ui.js';
-import { icono, insignia } from './iconos.js';
+import { distintivo } from './iconos.js';
 import { escribirImporte } from './dinero.js';
-import { diasEntre, nombreDia, tituloMes } from './fechas.js';
+import { cuandoLlega, fechaCorta, nombreDia, tituloMes } from './fechas.js';
+import { textoPeriodo } from './recurrencia.js';
 
 const TANDA = 60;
 
-export function crearLista(contenedor, { meses = false, cuantoFalta = false } = {}) {
+export function crearLista(contenedor, { meses = false } = {}) {
   const cuerpo = crear('div');
   const fin = crear('div');
   contenedor.append(cuerpo, fin);
@@ -30,7 +31,7 @@ export function crearLista(contenedor, { meses = false, cuantoFalta = false } = 
           cuerpo.append(crear('h2', 'mes', tituloMes(fecha)));
         }
         const s = crear('section', 'dia');
-        s.append(crear('h3', '', nombreDia(fecha, estado.dia) + (cuantoFalta ? faltan(fecha) : '')), (ul = crear('ul')));
+        s.append(crear('h3', '', nombreDia(fecha, estado.dia)), (ul = crear('ul')));
         cuerpo.append(s);
       }
       ul.append(fila(m, m.id === nuevo));
@@ -81,9 +82,24 @@ function primeraVisible(cuerpo, movimientos) {
   return null;
 }
 
-function faltan(fecha) {
-  const d = diasEntre(estado.dia, fecha);
-  return d > 1 ? ` · en ${d} días` : '';
+// Fila suelta, sin cabecera de día: nombre y cuándo a la izquierda; importe y cada cuánto, o la categoría, a la derecha.
+export function filaSuelta(m, nueva) {
+  const c = estado.categorias.get(m.categoria);
+  const r = m.recurrente && estado.recurrentes.find((x) => x.id === m.recurrente);
+  const li = crear('li');
+  const b = crear('button', nueva ? 'mov nuevo' : 'mov');
+  b.type = 'button';
+  if (m.previsto) b.dataset.recurrente = m.recurrente;
+  else b.dataset.id = m.id;
+  const que = crear('span', 'que');
+  const futuro = m.fecha >= estado.dia;
+  que.append(crear('span', 'nombre', m.nota || c?.nombre || 'Sin categoría'), crear('small', '', futuro ? cuandoLlega(m.fecha, estado.dia) : nombreDia(m.fecha, estado.dia) === 'Ayer' ? 'Ayer' : fechaCorta(m.fecha, estado.dia)));
+  const cuanto = crear('span', `cuanto ${m.tipo}`, escribirImporte(m.importe, m.tipo === 'ingreso' ? '+' : '−'));
+  const detalle = r ? textoPeriodo(r) : m.nota ? c?.nombre : '';
+  if (detalle) cuanto.append(crear('small', '', detalle));
+  b.append(distintivo({ ...m, nombre: m.nota }, c), que, cuanto);
+  li.append(b);
+  return li;
 }
 
 export function fila(m, nueva, marcarPrevisto = false) {
@@ -99,7 +115,7 @@ export function fila(m, nueva, marcarPrevisto = false) {
   const que = crear('span', 'que', repetido ? m.nota : categoria);
   const detalle = [repetido ? categoria !== m.nota && categoria : m.nota, marcarPrevisto && m.fecha > estado.dia && 'Previsto'].filter(Boolean).join(' · ');
   if (detalle) que.append(crear('small', '', detalle));
-  b.append(m.servicio || m.color ? insignia({ ...m, nombre: m.nota }) : icono(c?.icono), que, crear('span', `cuanto ${m.tipo}`, escribirImporte(m.importe, m.tipo === 'ingreso' ? '+' : '−')));
+  b.append(distintivo({ ...m, nombre: m.nota }, c), que, crear('span', `cuanto ${m.tipo}`, escribirImporte(m.importe, m.tipo === 'ingreso' ? '+' : '−')));
   li.append(b);
   return li;
 }

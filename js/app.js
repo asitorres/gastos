@@ -1,15 +1,16 @@
 import { VERSION } from './version.js';
 import { alCambiar, cambio, estado, recargar } from './estado.js';
-import { $, avisar, hayDeshacerPendiente, numero, quitarAviso } from './ui.js';
+import { $, avisar, hayDeshacerPendiente, numero, preguntar, quitarAviso } from './ui.js';
 import { hoy } from './fechas.js';
 import { icono } from './iconos.js';
 import { pintarInicio } from './inicio.js';
 import { pintarHistorial } from './historial.js';
 import { abrirHoja, pintarCategorias, ponerFechaDeHoy } from './hoja.js';
 import { pintarCategoriasAjustes } from './categorias.js';
-import { pintarCalendario } from './calendario.js';
+import { irAHoy, pintarCalendario } from './calendario.js';
 import { entrarCatalogo, pintarCatalogo, pintarSuscripciones } from './suscripciones.js';
 import { abrirRecurrente, despuesDeCrear, pintarCategoriasRecurrente } from './recurrentes.js';
+import { elegirFicha, pintarFicha } from './ficha.js';
 import { pintarCopia } from './copia.js';
 import { pintarAnalisis } from './analisis.js';
 import { elegirMeta, pintarMeta, pintarMetas, ponerAporteDeHoy } from './metas.js';
@@ -22,15 +23,17 @@ const pintores = {
   calendario: pintarCalendario,
   suscripciones: pintarSuscripciones,
   catalogo: pintarCatalogo,
+  ficha: pintarFicha,
   analisis: pintarAnalisis,
   metas: pintarMetas,
   meta: pintarMeta,
   ajustes: () => { $('cuantos').textContent = numero(estado.movimientos.length); },
   'ajustes-categorias': pintarCategoriasAjustes,
 };
-const ENCIMA = ['ajustes', 'ajustes-categorias', 'catalogo', 'analisis', 'metas', 'meta'];
-const PESTANA = { catalogo: 'suscripciones', analisis: 'inicio', metas: 'inicio', meta: 'inicio' };
+const ENCIMA = ['historial', 'ajustes', 'ajustes-categorias', 'catalogo', 'ficha', 'metas', 'meta'];
+const PESTANA = { catalogo: 'suscripciones', ficha: 'suscripciones', metas: 'inicio', meta: 'inicio' };
 let pantalla = 'inicio';
+const posiciones = new Map(); // Por dónde iba cada pantalla, para volver al mismo sitio.
 
 // Solo se pinta la pantalla que se ve; las demás, al entrar.
 alCambiar((detalle) => {
@@ -40,7 +43,8 @@ alCambiar((detalle) => {
   pintores[pantalla](detalle);
 });
 
-function ir(destino) {
+function ir(destino, volviendo = false) {
+  posiciones.set(pantalla, scrollY);
   pantalla = destino;
   for (const p of document.querySelectorAll('.pantalla')) p.hidden = p.id !== destino;
   for (const b of document.querySelectorAll('[data-ir]')) {
@@ -49,7 +53,9 @@ function ir(destino) {
     else b.removeAttribute('aria-current');
   }
   if (estado.listo) (destino === 'catalogo' ? entrarCatalogo : pintores[destino])();
-  scrollTo(0, 0);
+  if (volviendo) scrollTo(0, posiciones.get(destino) ?? 0);
+  else if (destino === 'calendario') irAHoy();
+  else scrollTo(0, 0);
   if (destino === 'ajustes') pintarProteccion();
 }
 
@@ -149,8 +155,7 @@ $('lista-metas').onclick = (e) => {
 for (const b of document.querySelectorAll('[data-ir]')) {
   b.onclick = () => {
     const destino = b.dataset.ir;
-    if (b.classList.contains('volver')) return history.back();
-    if (destino === pantalla) return scrollTo(0, 0);
+    if (destino === pantalla) return destino === 'calendario' ? irAHoy() : scrollTo(0, 0);
     const encima = history.state?.encima ?? 0;
     if (ENCIMA.includes(destino)) {
       abrirEncima(destino);
@@ -164,6 +169,7 @@ for (const b of document.querySelectorAll('[data-ir]')) {
     }
   };
 }
+for (const b of document.querySelectorAll('.volver')) b.onclick = () => history.back();
 let alVolver = null;
 history.replaceState({ pantalla, encima: 0 }, '');
 addEventListener('popstate', (e) => {
@@ -173,17 +179,33 @@ addEventListener('popstate', (e) => {
     return;
   }
   if (alVolver) history.replaceState({ pantalla: alVolver, encima: 0 }, '');
-  ir(alVolver ?? e.state?.pantalla ?? 'inicio');
+  ir(alVolver ?? e.state?.pantalla ?? 'inicio', !alVolver);
   alVolver = null;
 });
-$('anadir').onclick = () => abrirHoja();
+$('anadir').onclick = $('anadir-inicio').onclick = () => abrirHoja();
+$('mas-inicio').onclick = async () => {
+  const destino = await preguntar({
+    titulo: 'Más',
+    botones: [
+      { texto: 'Añadir gasto o ingreso fijo', valor: 'fijo' },
+      { texto: 'Historial', valor: 'historial' },
+      { texto: 'Categorías', valor: 'ajustes-categorias' },
+      { texto: 'Ajustes', valor: 'ajustes' },
+    ],
+  });
+  if (destino === 'fijo') abrirRecurrente(null, { suscripcion: false });
+  else if (destino) abrirEncima(destino);
+};
 document.addEventListener('click', (e) => {
   const b = e.target.closest('.mov');
   if (!b) return;
   const m = estado.movimientos.find((x) => x.id === b.dataset.id);
   const r = estado.recurrentes.find((x) => x.id === b.dataset.recurrente);
-  if (m) abrirHoja(m);
-  else if (r) abrirRecurrente(r);
+  if (!m && !r) return;
+  $('hoja-dia').close();
+  if (m) return abrirHoja(m);
+  elegirFicha(r.id);
+  abrirEncima('ficha');
 });
 document.addEventListener('releer', iniciar);
 document.addEventListener('repintar', () => cambio());
