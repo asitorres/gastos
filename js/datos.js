@@ -2,10 +2,11 @@
 // Para cambiar la estructura: subir ESQUEMA y añadir un paso en migrar(), sin tocar los anteriores.
 import { MAXIMO } from './dinero.js';
 import { esFecha } from './fechas.js';
+import { comprobarMeta } from './ahorro.js';
 import { comprobarRecurrente, desdePendiente, fechasEntre, movimientoDe } from './recurrencia.js';
 
 const NOMBRE = 'gastos';
-const ESQUEMA = 2;
+const ESQUEMA = 3;
 const ESPERA = 10_000;
 
 const CATEGORIAS = [
@@ -35,6 +36,7 @@ function migrar(db, tx, desde) {
     sembrar(tx);
   }
   if (desde < 2) db.createObjectStore('recurrentes', { keyPath: 'id' });
+  if (desde < 3) db.createObjectStore('metas', { keyPath: 'id' });
 }
 
 function sembrar(tx) {
@@ -114,9 +116,9 @@ const pedir = (peticion) => new Promise((bien, mal) => {
   peticion.onerror = () => mal(peticion.error);
 });
 
-export const TODOS = ['movimientos', 'categorias', 'cuentas', 'ajustes', 'recurrentes'];
+export const TODOS = ['movimientos', 'categorias', 'cuentas', 'ajustes', 'recurrentes', 'metas'];
 
-// { movimientos, categorias, cuentas, ajustes, recurrentes }, cada uno como lista.
+// { movimientos, categorias, cuentas, ajustes, recurrentes, metas }, cada uno como lista.
 export const cargar = () => transaccion(TODOS, 'readonly', async (tx) => {
   const listas = await Promise.all(TODOS.map((a) => pedir(tx.objectStore(a).getAll())));
   const datos = Object.fromEntries(TODOS.map((a, i) => [a, listas[i]]));
@@ -149,6 +151,13 @@ export const borrarMovimiento = (id) => transaccion(['movimientos'], 'readwrite'
 export const ponerAjuste = (clave, valor) => transaccion(['ajustes'], 'readwrite', (tx) => pedir(tx.objectStore('ajustes').put({ clave, valor })));
 
 export const guardarCategoria = (c) => transaccion(['categorias'], 'readwrite', (tx) => pedir(tx.objectStore('categorias').put(c)));
+
+export async function guardarMeta(m) {
+  comprobarMeta(m);
+  return transaccion(['metas'], 'readwrite', (tx) => pedir(tx.objectStore('metas').put(m)));
+}
+
+export const borrarMeta = (id) => transaccion(['metas'], 'readwrite', (tx) => pedir(tx.objectStore('metas').delete(id)));
 
 // Borra la categoría y pasa sus movimientos a otra, todo o nada.
 export const borrarCategoria = (id, destino) => transaccion(['movimientos', 'categorias', 'recurrentes'], 'readwrite', async (tx) => {

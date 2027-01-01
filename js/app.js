@@ -12,6 +12,7 @@ import { entrarCatalogo, pintarCatalogo, pintarSuscripciones } from './suscripci
 import { abrirRecurrente, despuesDeCrear, pintarCategoriasRecurrente } from './recurrentes.js';
 import { pintarCopia } from './copia.js';
 import { pintarAnalisis } from './analisis.js';
+import { elegirMeta, pintarMeta, pintarMetas, ponerAporteDeHoy } from './metas.js';
 
 /* ---------- Pantallas ---------- */
 
@@ -22,11 +23,13 @@ const pintores = {
   suscripciones: pintarSuscripciones,
   catalogo: pintarCatalogo,
   analisis: pintarAnalisis,
+  metas: pintarMetas,
+  meta: pintarMeta,
   ajustes: () => { $('cuantos').textContent = numero(estado.movimientos.length); },
   'ajustes-categorias': pintarCategoriasAjustes,
 };
-const ENCIMA = ['ajustes', 'ajustes-categorias', 'catalogo', 'analisis'];
-const PESTANA = { catalogo: 'suscripciones', analisis: 'inicio' };
+const ENCIMA = ['ajustes', 'ajustes-categorias', 'catalogo', 'analisis', 'metas', 'meta'];
+const PESTANA = { catalogo: 'suscripciones', analisis: 'inicio', metas: 'inicio', meta: 'inicio' };
 let pantalla = 'inicio';
 
 // Solo se pinta la pantalla que se ve; las demás, al entrar.
@@ -133,6 +136,16 @@ for (const e of document.querySelectorAll('[data-icono]')) e.prepend(icono(e.dat
 $('version').textContent = VERSION;
 
 // Estas pantallas se abren encima: se vuelve con el gesto de iOS o con su botón.
+function abrirEncima(destino) {
+  history.pushState({ pantalla: destino, encima: (history.state?.encima ?? 0) + 1 }, '');
+  ir(destino);
+}
+$('lista-metas').onclick = (e) => {
+  const b = e.target.closest('[data-meta]');
+  if (!b) return;
+  elegirMeta(b.dataset.meta);
+  abrirEncima('meta');
+};
 for (const b of document.querySelectorAll('[data-ir]')) {
   b.onclick = () => {
     const destino = b.dataset.ir;
@@ -140,8 +153,7 @@ for (const b of document.querySelectorAll('[data-ir]')) {
     if (destino === pantalla) return scrollTo(0, 0);
     const encima = history.state?.encima ?? 0;
     if (ENCIMA.includes(destino)) {
-      history.pushState({ pantalla: destino, encima: encima + 1 }, '');
-      ir(destino);
+      abrirEncima(destino);
     } else if (encima) {
       // Quita las pantallas de encima: el gesto de volver no debe repetirlas.
       alVolver = destino;
@@ -185,6 +197,7 @@ function pasarDeDia() {
   if (document.hidden || !estado.listo || estado.alDia === hoy()) return;
   cambio();
   ponerFechaDeHoy();
+  ponerAporteDeHoy();
   recargar().catch(iniciar);
 }
 document.addEventListener('visibilitychange', pasarDeDia);

@@ -5,6 +5,7 @@ import { eventoDe, regla } from '../js/evento.js';
 import { comprobarRecurrente, costeAnual, costeMensual, eventoPendiente, fechasEntre, firmaEvento, previstos, proximoCobro, textoPeriodo } from '../js/recurrencia.js';
 import { SERVICIOS } from '../js/servicios.js';
 import { comprobar } from '../js/datos.js';
+import { dentroDeUnAnio, mesesHasta, plan } from '../js/ahorro.js';
 import { diasEntre, mesAnterior } from '../js/fechas.js';
 
 const r = [];
@@ -165,6 +166,18 @@ lanza('guardar: tipo falso', () => comprobar({ ...m, tipo: 'otro' }));
 igual('días entre años', diasEntre('2026-12-31', '2027-01-30'), 30);
 igual('días con cambio de hora', diasEntre('2027-03-01', '2027-04-01'), 31);
 igual('mes anterior a enero', mesAnterior('2027-01'), '2026-12');
+
+const meta = (importe, fecha, ...aportes) => ({ importe, fecha, aportes: aportes.map((x) => ({ importe: x })) });
+igual('meses hasta: mismo día', mesesHasta('2027-01-15', '2027-03-15'), 2);
+igual('meses hasta: un día más', mesesHasta('2027-01-15', '2027-03-16'), 3);
+igual('meses hasta: cambio de año', mesesHasta('2027-12-20', '2028-01-05'), 1);
+igual('meses hasta: fin de mes corto', mesesHasta('2027-02-28', '2027-03-31'), 1);
+igual('meses hasta: del 31 al 28', mesesHasta('2027-01-31', '2027-02-28'), 1);
+igual('plan: reparte y redondea hacia arriba', plan(meta(10000, '2027-04-15'), '2027-01-15'), { total: 0, falta: 10000, dias: 90, meses: 3, alMes: 3334 });
+igual('plan: ahorro de más', plan(meta(100, '2027-04-15', 200, -50), '2027-01-15').falta, 0);
+igual('plan: vence hoy', plan(meta(100, '2027-01-15'), '2027-01-15'), { total: 0, falta: 100, dias: 0, meses: 1, alMes: 100 });
+igual('plan: vencida', plan(meta(100, '2027-01-14', 40), '2027-01-15'), { total: 40, falta: 60, dias: -1, meses: 0, alMes: 0 });
+igual('dentro de un año desde el 29 de febrero', dentroDeUnAnio('2028-02-29'), '2029-02-28');
 
 // inicio.js, historial.js y copia.js necesitan la página: se cargan con los elementos mínimos.
 const html = await (await fetch('../index.html')).text();

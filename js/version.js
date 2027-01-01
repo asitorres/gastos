@@ -1,2 +1,2 @@
 // Debe coincidir con VERSION en sw.js (lo comprueban las pruebas).
-export const VERSION = '0.4.1';
+export const VERSION = '0.5.0';

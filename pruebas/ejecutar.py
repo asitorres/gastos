@@ -468,7 +468,7 @@ def rellenar(c, ident, valor, evento='input'):
 
 
 TODO = '''(async () => { const d = await new Promise((b) => { const p = indexedDB.open('gastos'); p.onsuccess = () => b(p.result); });
-  const r = {}; for (const a of ['movimientos', 'categorias', 'cuentas', 'ajustes', 'recurrentes'].filter((x) => d.objectStoreNames.contains(x))) r[a] = await new Promise((b) => { const q = d.transaction(a).objectStore(a).getAll(); q.onsuccess = () => b(q.result); }); d.close(); return r; })()'''
+  const r = {}; for (const a of ['movimientos', 'categorias', 'cuentas', 'ajustes', 'recurrentes', 'metas'].filter((x) => d.objectStoreNames.contains(x))) r[a] = await new Promise((b) => { const q = d.transaction(a).objectStore(a).getAll(); q.onsuccess = () => b(q.result); }); d.close(); return r; })()'''
 TOTAL = "document.getElementById('total').textContent"
 HECHO = "document.getElementById('hecho').textContent"
 AVISO = "document.getElementById('aviso-error')?.textContent || ''"
@@ -680,6 +680,10 @@ def parte_migracion4(c, base, srv):
     migrar(c, base, 'c013083', '0.4.0')
 
 
+def parte_migracion5(c, base, srv):
+    migrar(c, base, '4a7aec4', '0.4.1')
+
+
 def migrar(c, base, commit, version):
     decir(f'--- De la versión {version} publicada a esta')
     vieja = SALIDA / f'v{version}'
@@ -700,13 +704,15 @@ def migrar(c, base, commit, version):
     c.esperar("document.getElementById('aviso-version')", 'el aviso de versión')
     c.tocar('#aviso-version button')
     c.esperar(f"document.getElementById('version')?.textContent === '{VERSION}' && document.documentElement.dataset.listo !== undefined", 'la versión nueva')
-    prueba('La actualización conserva todos los datos', c.js(TODO) == {**antes, 'recurrentes': []})
+    prueba('La actualización conserva todos los datos', c.js(TODO) == {'recurrentes': [], **antes, 'metas': []})
     c.tocar('#ultimos .mov')
     rellenar(c, 'importe', '20')
     c.tocar('#guardar')
     c.esperar(CERRADA, 'el cambio')
     prueba('Un movimiento antiguo se puede editar', [m['importe'] for m in c.js(LEER)] == [2000])
     shutil.rmtree(vieja)
+    c.js("import('./js/datos.js').then((m) => m.guardarMeta({ id: 'x', creado: 1, nombre: 'Meta', importe: 100, fecha: '2030-01-01', aportes: [] }))")
+    prueba('Se puede crear una meta tras actualizar', len(c.js(METAS)) == 1)
     prueba('Se puede crear una suscripción tras actualizar', crear_sub(c, 'netflix', '12,99') is not None and len(c.js(REC)) == 1)
 
 
@@ -1152,6 +1158,197 @@ def parte_calendario(c, base, srv):
     prueba('Rechaza una suscripción imposible', 'periodicidad' in c.js(f"import('./js/copia.js').then((m) => m.leerCopia({json.dumps(json.dumps(mala))})).then(() => '', (e) => e.message)"))
 
 
+METAS = """(async () => { const d = await new Promise((b) => { const p = indexedDB.open('gastos'); p.onsuccess = () => b(p.result); });
+  const r = await new Promise((b) => { const q = d.transaction('metas').objectStore('metas').getAll(); q.onsuccess = () => b(q.result); }); d.close(); return r; })()"""
+
+
+def parte_metas(c, base, srv):
+    decir('--- Metas de ahorro')
+    fijar_fecha(c, '2027-01-15T18:00:00')
+    c.app(base)
+    texto = lambda i: c.js(f"document.getElementById('{i}').textContent").replace('\u00a0', ' ')
+    cerrada = lambda s: c.esperar(f"!document.getElementById('hoja-{s}').open", 'el cierre de la hoja')
+    aportes = lambda: [a['importe'] for a in c.js(METAS)[0]['aportes']]
+
+    def nueva(importe, nombre, fecha):
+        c.tocar('#nueva-meta')
+        c.escribir(importe)
+        rellenar(c, 'campo-nombre-meta', nombre)
+        rellenar(c, 'fecha-meta', fecha, 'change')
+        c.tocar('#guardar-meta')
+
+    def apuntar(boton, importe, fecha=None):
+        c.tocar(boton)
+        c.escribir(importe)
+        if fecha:
+            rellenar(c, 'fecha-aporte', fecha, 'change')
+        c.tocar('#guardar-aporte')
+    c.tocar('#inicio [data-ir=metas]')
+    c.captura('54-metas-vacio')
+    c.tocar('#nueva-meta')
+    prueba('La fecha propuesta es dentro de un año', c.js("document.getElementById('fecha-meta').value") == '2028-01-15')
+    c.tocar('#guardar-meta')
+    prueba('Pide el importe', 'cuánto' in texto('error-meta'))
+    c.escribir('1.200')
+    c.tocar('#guardar-meta')
+    prueba('Pide el nombre', texto('error-meta') == 'Escribe un nombre.')
+    rellenar(c, 'campo-nombre-meta', '  Viaje   a Japón ')
+    rellenar(c, 'fecha-meta', '2027-01-15', 'change')
+    c.tocar('#guardar-meta')
+    prueba('Pide una fecha futura', texto('error-meta') == 'Elige una fecha futura.')
+    rellenar(c, 'fecha-meta', '2027-06-30', 'change')
+    c.captura('55-nueva-meta')
+    medir(c, 'Nueva meta', '#hoja-meta')
+    c.js("window.put = IDBObjectStore.prototype.put; IDBObjectStore.prototype.put = function () { throw new DOMException('x', 'QuotaExceededError'); }")
+    c.tocar('#guardar-meta')
+    c.esperar("document.getElementById('error-meta').textContent", 'el aviso')
+    prueba('Avisa si no se puede guardar y no cierra', 'espacio' in texto('error-meta') and c.js("document.getElementById('hoja-meta').open") and c.js(METAS) == [])
+    c.js('IDBObjectStore.prototype.put = window.put')
+    c.js("document.getElementById('guardar-meta').click(); document.getElementById('guardar-meta').click()")
+    cerrada('meta')
+    m = c.js(METAS)
+    prueba('Guarda importe en céntimos, nombre y fecha, una sola vez', [[x['nombre'], x['importe'], x['fecha'], x['aportes']] for x in m] == [['Viaje a Japón', 120000, '2027-06-30', []]], m)
+    prueba('Ahorro al mes necesario', 'Faltan 1.200,00 €: 200,00 € al mes hasta el 30 jun' in texto('lista-metas'), texto('lista-metas'))
+    c.tocar('#hecho button')
+    c.esperar(f"{HECHO} === 'Deshecho'", 'deshacer')
+    prueba('Deshacer quita la meta nueva', c.js(METAS) == [] and not c.js("document.getElementById('sin-metas').hidden"))
+
+    nueva('1.200', 'Viaje a Japón', '2027-06-30')
+    cerrada('meta')
+    c.tocar('.meta')
+    prueba('Sin ahorro no se puede retirar', c.js("document.getElementById('retirar-meta').hidden"))
+    apuntar('#anadir-meta', '300', '2027-01-16')
+    prueba('No admite ahorro con fecha futura', 'hoy' in texto('error-aporte') and aportes() == [])
+    rellenar(c, 'fecha-aporte', '2027-01-10', 'change')
+    c.tocar('#guardar-aporte')
+    cerrada('aporte')
+    apuntar('#anadir-meta', '150,50')
+    cerrada('aporte')
+    prueba('Suma lo añadido', [texto('ahorrado-meta'), texto('objetivo-meta')] == ['450,50 €', '38 % de 1.200,00 €'], texto('objetivo-meta'))
+    apuntar('#retirar-meta', '450,51')
+    prueba('No deja retirar más de lo ahorrado', 'más de lo que hay' in texto('error-aporte') and aportes() == [30000, 15050])
+    c.tocar('#cancelar-aporte')
+    apuntar('#retirar-meta', '200')
+    cerrada('aporte')
+    prueba('Resta lo retirado', texto('ahorrado-meta') == '250,50 €' and aportes() == [30000, 15050, -20000])
+    c.tocar('#hecho button')
+    c.esperar(f"{HECHO} === 'Deshecho'", 'deshacer')
+    prueba('Deshacer repone lo retirado', texto('ahorrado-meta') == '450,50 €' and aportes() == [30000, 15050])
+    apuntar('#retirar-meta', '200')
+    cerrada('aporte')
+    c.captura('56-detalle-meta')
+    medir(c, 'Detalle de meta', '.pantalla:not([hidden])')
+    c.tocar('#lista-aportes li:last-child .mov')
+    c.captura('57-editar-aporte')
+    medir(c, 'Editar dinero añadido', '#hoja-aporte')
+    c.tocar('#borrar-aporte')
+    prueba('No deja borrar si el ahorro quedaría en negativo', 'No se puede borrar' in texto('error-aporte') and len(aportes()) == 3)
+    rellenar(c, 'importe-aporte', '400')
+    c.tocar('#guardar-aporte')
+    cerrada('aporte')
+    prueba('Editar cambia el importe sin duplicar', sorted(aportes()) == [-20000, 15050, 40000] and texto('ahorrado-meta') == '350,50 €')
+    c.tocar('#lista-aportes li:last-child .mov')
+    c.tocar('#cancelar-aporte')
+    c.js("[...document.querySelectorAll('#lista-aportes .mov')].find((b) => b.textContent.startsWith('Retirado')).click()")
+    c.tocar('#borrar-aporte')
+    cerrada('aporte')
+    prueba('Borrar una retirada la devuelve', texto('ahorrado-meta') == '550,50 €')
+    prueba('El ahorro no cuenta como movimiento', c.js(LEER) == [])
+
+    c.tocar('#meta .volver')
+    c.esperar("!document.getElementById('metas').hidden", 'la lista')
+    for imp, nom, f in (('600', 'Portátil', '2027-02-10'), ('90', 'Regalo de cumpleaños con un nombre larguísimo', '2027-03-01'), ('1000000', 'Entrada del piso', '2035-01-01')):
+        nueva(imp, nom, f)
+        cerrada('meta')
+    c.js("[...document.querySelectorAll('.meta')].find((b) => b.textContent.includes('Regalo')).click()")
+    apuntar('#anadir-meta', '90')
+    cerrada('aporte')
+    prueba('Meta conseguida', texto('plan-meta') == 'Conseguida' and '100 %' in texto('objetivo-meta'))
+    c.tocar('#meta .volver')
+    c.esperar("!document.getElementById('metas').hidden", 'la lista')
+    prueba('Orden: por fecha y las conseguidas al final', c.js("[...document.querySelectorAll('.meta strong')].map((e) => e.textContent.slice(0, 6))") == ['Portát', 'Viaje ', 'Entrad', 'Regalo'])
+    prueba('Total de todas las metas', texto('total-metas') == '640,50 €')
+    time.sleep(2)
+    c.js("document.getElementById('hecho').replaceChildren(); scrollTo(0, 0)")
+    c.captura('58-metas')
+    medir(c, 'Metas', '.pantalla:not([hidden])')
+    c.cdp('Emulation.setDeviceMetricsOverride', width=375, height=667, deviceScaleFactor=2, mobile=True)
+    medir(c, 'Metas a 375 px', '.pantalla:not([hidden])')
+    c.cdp('Emulation.setDeviceMetricsOverride', width=393, height=852, deviceScaleFactor=2, mobile=True)
+
+    antes = c.js(METAS)
+    c.tocar('.meta')
+    c.tocar('#editar-meta')
+    c.captura('59-editar-meta')
+    c.tocar('#borrar-meta')
+    c.esperar("!document.getElementById('metas').hidden", 'la vuelta a la lista')
+    prueba('Borrar una meta vuelve a la lista', len(c.js(METAS)) == 3)
+    c.tocar('#hecho button')
+    c.esperar(f"{HECHO} === 'Deshecho'", 'deshacer')
+    orden = lambda l: sorted(l, key=lambda x: x['id'])
+    prueba('Deshacer repone la meta entera', orden(c.js(METAS)) == orden(antes))
+    c.app(base)
+    c.tocar('#inicio [data-ir=metas]')
+    prueba('Siguen al reabrir', c.js("document.querySelectorAll('.meta').length") == 4)
+
+    decir('--- Copias con metas')
+    leer = lambda d: c.js(f"import('./js/copia.js').then((m) => m.leerCopia({json.dumps(json.dumps(d))}).metas).catch((e) => e.message)")
+    d = c.js("Promise.all([import('./js/datos.js'), import('./js/copia.js')]).then(async ([d, m]) => m.hacerCopia(await d.cargar(), '2027-01-15'))")
+    prueba('La copia incluye las metas idénticas', d['formato'] == 3 and leer(d) == d['metas'] == c.js(METAS))
+    prueba('Lee copias sin metas', leer({k: v for k, v in {**d, 'formato': 2}.items() if k != 'metas'}) == [])
+    for que, cambia in (('sin nombre', {'nombre': ' '}), ('con decimales', {'importe': 1.5}), ('con fecha falsa', {'fecha': '2027-02-30'}), ('sin su ahorro', {'aportes': None}),
+                        ('en negativo', {'aportes': [{'id': 'a', 'importe': -1, 'fecha': '2027-01-01'}]})):
+        prueba(f'Rechaza una meta {que}', 'meta de ahorro no es válida' in str(leer({**d, 'metas': [{**d['metas'][0], **cambia}]})))
+    viejo = [{'clave': 'presupuesto', 'valor': {}}, {'clave': 'presupuesto-visto', 'valor': {}}, {'clave': 'vista', 'valor': 'gastos'}]
+    prueba('El presupuesto antiguo ni se exporta ni se importa', c.js(f'''import('./js/copia.js').then((m) => {{ const d = {json.dumps({**d, 'ajustes': viejo})};
+        return [m.hacerCopia(d, '2027-01-15').ajustes, m.leerCopia(JSON.stringify(d)).ajustes].map((l) => l.map((a) => a.clave)); }})''') == [['vista'], ['vista', 'exportado']])
+    c.js("import('./js/datos.js').then((m) => m.borrarTodo())")
+    prueba('Borrar todo borra las metas', c.js(METAS) == [])
+
+    decir('--- Metas: casos límite')
+    mala = {'id': 'html', 'creado': 1, 'nombre': '<img src=x onerror="window.colado=1">', 'importe': 50000, 'fecha': '2027-01-10', 'aportes': [{'id': f'a{i}', 'creado': i, 'importe': 100, 'fecha': '2026-12-01'} for i in range(300)]}
+    c.js(f"import('./js/datos.js').then((m) => m.guardarMeta({json.dumps(mala)}))")
+    c.app(base)
+    c.tocar('#inicio [data-ir=metas]')
+    c.tocar('.meta')
+    c.tocar('#anadir-meta')
+    prueba('El nombre no se interpreta como HTML', c.js("!window.colado && !document.querySelector('#metas img, #meta img, #hoja-aporte img')") and '<img' in texto('nombre-meta'))
+    c.js('history.back()')
+    time.sleep(.3)
+    prueba('El gesto de volver no cambia la pantalla bajo la hoja', c.js("document.getElementById('hoja-aporte').open && !document.getElementById('meta').hidden"))
+    c.js(CAMBIAR_DIA % '2027-01-16T09:00:00')
+    c.js("document.dispatchEvent(new Event('visibilitychange'))")
+    prueba('La fecha del ahorro pasa al día nuevo', c.js("document.getElementById('fecha-aporte').value") == '2027-01-16')
+    rellenar(c, 'fecha-aporte', '2027-01-02', 'change')
+    c.js(CAMBIAR_DIA % '2027-01-17T09:00:00')
+    c.js("document.dispatchEvent(new Event('visibilitychange'))")
+    prueba('La fecha elegida se respeta', c.js("document.getElementById('fecha-aporte').value") == '2027-01-02')
+    c.tocar('#cancelar-aporte')
+    prueba('Meta vencida: lo dice y no pide ahorro al mes', texto('plan-meta') == 'Faltan 200,00 €. La fecha era el 10 ene', texto('plan-meta'))
+    c.tocar('#editar-meta')
+    rellenar(c, 'fecha-meta', '2027-01-09', 'change')
+    c.tocar('#guardar-meta')
+    prueba('Una meta vencida no pasa a otra fecha pasada', texto('error-meta') == 'Elige una fecha futura.')
+    rellenar(c, 'fecha-meta', '2027-01-10', 'change')
+    rellenar(c, 'campo-nombre-meta', 'Vieja')
+    c.tocar('#guardar-meta')
+    cerrada('meta')
+    prueba('Una meta vencida se edita sin cambiar la fecha', [[m['nombre'], m['fecha'], len(m['aportes'])] for m in c.js(METAS)] == [['Vieja', '2027-01-10', 300]])
+    antes = c.js(METAS)
+    c.tocar('#editar-meta')
+    c.tocar('#borrar-meta')
+    c.esperar("!document.getElementById('metas').hidden", 'la lista')
+    c.js("window.put = IDBObjectStore.prototype.put; IDBObjectStore.prototype.put = function () { throw new DOMException('x', 'UnknownError'); }")
+    c.tocar('#hecho button')
+    c.esperar("document.getElementById('aviso-deshacer')", 'el aviso')
+    c.js("document.getElementById('nueva-meta').click()")
+    prueba('Si deshacer falla, avisa y no deja cambiar nada', not c.js("!!document.querySelector('dialog[open]')"))
+    c.js('IDBObjectStore.prototype.put = window.put')
+    c.tocar('#aviso-deshacer button')
+    c.esperar(f"{HECHO} === 'Deshecho'", 'el reintento')
+    prueba('Reintentar repone la meta entera', c.js(METAS) == antes)
+
+
 def parte_copias(c, base, srv):
     decir('--- Exportar e importar')
     c.app(base)
@@ -1387,7 +1584,7 @@ def parte_resistencia(c, base, srv):
 
 
 # Las de rendimiento van solas, para que las demás no alteren los tiempos.
-PARTES = {'migracion1': parte_migracion1, 'migracion2': parte_migracion2, 'migracion3': parte_migracion3, 'migracion4': parte_migracion4, 'suscripciones': parte_suscripciones, 'cobros': parte_cobros, 'analisis': parte_analisis, 'estrecho': parte_estrecho, 'calendario': parte_calendario, 'cat_incierta': parte_categoria_incierta, 'movimientos': parte_movimientos, 'categorias': parte_categorias, 'copias': parte_copias, 'incierto': parte_incierto, 'bloqueos': parte_bloqueos, 'resistencia': parte_resistencia, 'uso': parte_uso, 'diseno': parte_diseno, 'sinconexion': parte_sinconexion, 'rendimiento': parte_rendimiento}
+PARTES = {'migracion1': parte_migracion1, 'migracion2': parte_migracion2, 'migracion3': parte_migracion3, 'migracion4': parte_migracion4, 'migracion5': parte_migracion5, 'metas': parte_metas, 'suscripciones': parte_suscripciones, 'cobros': parte_cobros, 'analisis': parte_analisis, 'estrecho': parte_estrecho, 'calendario': parte_calendario, 'cat_incierta': parte_categoria_incierta, 'movimientos': parte_movimientos, 'categorias': parte_categorias, 'copias': parte_copias, 'incierto': parte_incierto, 'bloqueos': parte_bloqueos, 'resistencia': parte_resistencia, 'uso': parte_uso, 'diseno': parte_diseno, 'sinconexion': parte_sinconexion, 'rendimiento': parte_rendimiento}
 
 
 def ejecutar_parte(nombre):

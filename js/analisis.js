@@ -42,7 +42,7 @@ export function porcentaje(parte, total) {
   return `${p > 99 && p < 100 ? 99 : Math.round(p)} %`;
 }
 
-function barra(porcentaje, c = '') {
+export function barra(porcentaje, c = '') {
   const b = crear('div', `progreso ${c}`);
   b.setAttribute('aria-hidden', 'true');
   const i = crear('i');

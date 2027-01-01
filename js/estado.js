@@ -9,6 +9,7 @@ export const estado = {
   cuentas: [],
   ajustes: new Map(),
   recurrentes: [],
+  metas: [],
   dia: hoy(),
   alDia: null, // Último día en que se apuntaron los cobros
   listo: false,
@@ -58,6 +59,7 @@ async function releerTodo(mensaje, deshacer) {
   estado.categorias = new Map(d.categorias.map((c) => [c.id, c]));
   estado.cuentas = d.cuentas;
   estado.recurrentes = d.recurrentes;
+  estado.metas = d.metas;
   estado.ajustes = new Map(d.ajustes.map((a) => [a.clave, a.valor]));
   estado.listo = true;
   estado.alDia = dia;

@@ -147,7 +147,7 @@ async function borrar() {
 
 /* Deshacer */
 
-async function deshacer(tarea, enMemoria, nuevo) {
+export async function deshacer(tarea, enMemoria, nuevo) {
   if (!estado.listo) {
     // Lo que se quiere recuperar solo está aquí: el aviso se mantiene.
     avisarDeshacer('Tus datos aún no están listos. Reinténtalo.', () => deshacer(tarea, enMemoria, nuevo));

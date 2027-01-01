@@ -4,15 +4,19 @@ import { $, avisar, avisarDeshacer, avisarError, hayDeshacerPendiente, hecho, pl
 import { borrarTodo, cargar, comprobar, ponerAjuste, reemplazarTodo } from './datos.js';
 import { aTexto, diasEntre, esFecha, hoy } from './fechas.js';
 import { comprobarRecurrente, desdePendiente, fechasEntre } from './recurrencia.js';
+import { comprobarMeta } from './ahorro.js';
 import { ELEGIBLES } from './iconos.js';
 import { releer } from './hoja.js';
 import { VERSION } from './version.js';
 
 const MAX_ATRASADOS = 5000;
-const FORMATO = 2; // El 1 no tenía recurrentes.
+const FORMATO = 3; // El 1 no tenía recurrentes; el 2 no tenía metas.
 const DIAS_AVISO = 30;
 
-export const hacerCopia = (datos, dia) => ({ app: 'gastos', formato: FORMATO, version: VERSION, exportado: dia, ...datos });
+// El presupuesto de la 0.4.0 ya no existe: sus ajustes ni se exportan ni se importan.
+const sinPresupuesto = (ajustes) => ajustes.filter((a) => a.clave !== 'presupuesto' && a.clave !== 'presupuesto-visto');
+
+export const hacerCopia = (datos, dia) => ({ app: 'gastos', formato: FORMATO, version: VERSION, exportado: dia, ...datos, ajustes: sinPresupuesto(datos.ajustes) });
 
 // Comprueba una copia entera antes de tocar nada. Devuelve los datos listos para guardar o lanza un error.
 export function leerCopia(texto) {
@@ -24,8 +28,9 @@ export function leerCopia(texto) {
   }
   if (c?.app !== 'gastos' || !Number.isInteger(c.formato)) throw new Error('El archivo no es una copia de Gastos.');
   if (c.formato > FORMATO) throw new Error('La copia es de una versión más nueva. Actualiza la app.');
-  if (c.formato === 1) c.recurrentes = [];
-  for (const a of ['movimientos', 'categorias', 'cuentas', 'ajustes', 'recurrentes']) {
+  if (c.formato < 2) c.recurrentes = [];
+  if (c.formato < 3) c.metas = [];
+  for (const a of ['movimientos', 'categorias', 'cuentas', 'ajustes', 'recurrentes', 'metas']) {
     if (!Array.isArray(c[a])) throw new Error('La copia está incompleta.');
   }
   const unicos = (lista, clave) => {
@@ -40,6 +45,7 @@ export function leerCopia(texto) {
   unicos(c.cuentas, 'id');
   unicos(c.ajustes, 'clave');
   unicos(c.recurrentes, 'id');
+  unicos(c.metas, 'id');
 
   const categorias = c.categorias.map((x, i) => {
     if (typeof x.nombre !== 'string' || !x.nombre.trim() || !['gasto', 'ingreso'].includes(x.tipo)) throw new Error('La copia tiene una categoría que no es válida.');
@@ -76,11 +82,19 @@ export function leerCopia(texto) {
     if (r.estado === 'activa') atrasados += fechasEntre(r, desdePendiente(r), hoy()).length;
     if (atrasados > MAX_ATRASADOS) throw new Error('Tiene demasiados cobros atrasados por apuntar.');
   }
-  // El presupuesto de la 0.4.0 ya no existe.
-  const ajustes = c.ajustes.filter((a) => !['exportado', 'presupuesto', 'presupuesto-visto'].includes(a.clave));
+  const numerar = (x) => ({ ...x, creado: Number.isFinite(x.creado) ? x.creado : 0 });
+  const metas = c.metas.map((m) => {
+    try {
+      comprobarMeta(m);
+    } catch (e) {
+      throw new Error(`Una meta de ahorro no es válida. ${e.message}`);
+    }
+    return { ...numerar(m), aportes: m.aportes.map(numerar) };
+  });
+  const ajustes = sinPresupuesto(c.ajustes).filter((a) => a.clave !== 'exportado');
   // La copia importada ya es una copia: el aviso cuenta desde su fecha.
   if (esFecha(c.exportado)) ajustes.push({ clave: 'exportado', valor: c.exportado });
-  return { movimientos, categorias, cuentas, ajustes, recurrentes: c.recurrentes };
+  return { movimientos, categorias, cuentas, ajustes, recurrentes: c.recurrentes, metas };
 }
 
 /* ---------- Exportar ---------- */
@@ -131,7 +145,7 @@ export async function exportar() {
   }
 }
 
-// Días sin copia, contados desde la última o desde el primer movimiento que se apuntó.
+// Días sin copia, contados desde la última o desde lo primero que se apuntó.
 export function diasSinCopia(movimientos, exportado, dia) {
   if (!movimientos.length) return 0;
   if (exportado) return diasEntre(exportado, dia);
@@ -141,7 +155,7 @@ export function diasSinCopia(movimientos, exportado, dia) {
 
 export function pintarCopia() {
   const exportado = estado.ajustes.get('exportado');
-  const dias = diasSinCopia(estado.movimientos, exportado, estado.dia);
+  const dias = diasSinCopia([...estado.movimientos, ...estado.metas], exportado, estado.dia);
   const hace = exportado && diasEntre(exportado, estado.dia);
   $('ultima-copia').textContent = !exportado ? 'Nunca' : hace <= 0 ? 'Hoy' : hace === 1 ? 'Ayer' : `Hace ${hace} días`;
   if (dias >= DIAS_AVISO) avisar('aviso-copia', `Llevas ${dias} días sin exportar tus datos.`, [['Exportar', exportar]]);
@@ -165,7 +179,7 @@ async function importar(archivo) {
   }
   const ok = await preguntar({
     titulo: 'Importar la copia',
-    texto: `La copia tiene ${plural(nuevos.movimientos.length, 'movimiento', 'movimientos')}. Sustituye todo lo que hay ahora: ${plural(estado.movimientos.length, 'movimiento', 'movimientos')}, tus suscripciones y tus categorías.${avisosEnCalendario()}`,
+    texto: `La copia tiene ${plural(nuevos.movimientos.length, 'movimiento', 'movimientos')}. Sustituye todo lo que hay ahora: ${plural(estado.movimientos.length, 'movimiento', 'movimientos')}, tus suscripciones, tus metas y tus categorías.${avisosEnCalendario()}`,
     botones: [{ texto: 'Sustituir mis datos', valor: 'si', principal: true }],
   });
   if (!ok) return;
@@ -199,7 +213,7 @@ async function vaciar() {
   const n = plural(estado.movimientos.length, 'movimiento', 'movimientos');
   if (!(await preguntar({
     titulo: 'Borrar todos los datos',
-    texto: `Se borran ${n}, tus suscripciones, tus categorías y los ajustes. Si quieres conservarlos, exporta antes una copia.${avisosEnCalendario()}`,
+    texto: `Se borran ${n}, tus suscripciones, tus metas, tus categorías y los ajustes. Si quieres conservarlos, exporta antes una copia.${avisosEnCalendario()}`,
     botones: [{ texto: 'Continuar', valor: 'si' }],
   }))) return;
   if (!(await preguntar({

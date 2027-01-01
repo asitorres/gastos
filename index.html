@@ -42,6 +42,7 @@
   <p id="vacio" class="vacio" hidden>Aún no hay movimientos. Añade el primero con el botón +.</p>
   <div class="grupo">
     <button type="button" class="fila" data-ir="analisis" data-icono="seguir">Análisis</button>
+    <button type="button" class="fila" data-ir="metas" data-icono="seguir">Metas de ahorro</button>
   </div>
   <section id="bloque-proximos" hidden>
     <h2>Próximos</h2>
@@ -171,6 +172,41 @@
     <div id="barra-peso"></div>
     <p id="nota-peso" class="nota"></p>
   </section>
+</main>
+
+<main id="metas" class="pantalla" hidden>
+  <button type="button" class="volver" data-ir="inicio" data-icono="volver">Inicio</button>
+  <h1>Metas de ahorro</h1>
+  <div id="resumen-metas">
+    <p class="rotulo">Ahorrado en total</p>
+    <p id="total-metas" class="total"></p>
+  </div>
+  <p id="sin-metas" class="vacio">Aún no hay metas. Crea una con su importe y su fecha.</p>
+  <ul id="lista-metas" class="medidas"></ul>
+  <button type="button" id="nueva-meta" class="principal ancho">Nueva meta</button>
+  <p class="nota pie">Lo que apuntas en una meta no cuenta como gasto.</p>
+</main>
+
+<main id="meta" class="pantalla" hidden>
+  <button type="button" class="volver" data-ir="metas" data-icono="volver">Metas</button>
+  <p id="meta-perdida" class="vacio" hidden>Esta meta ya no existe.</p>
+  <div id="detalle-meta">
+    <h1 id="nombre-meta"></h1>
+    <p class="rotulo">Ahorrado</p>
+    <p id="ahorrado-meta" class="total"></p>
+    <p id="objetivo-meta" class="nota"></p>
+    <div id="barra-meta"></div>
+    <p id="plan-meta" class="nota"></p>
+    <button type="button" id="anadir-meta" class="principal ancho">Añadir dinero</button>
+    <div class="grupo">
+      <button type="button" id="retirar-meta" class="fila">Retirar dinero</button>
+      <button type="button" id="editar-meta" class="fila">Editar meta</button>
+    </div>
+    <section id="bloque-aportes">
+      <h2>Añadido y retirado</h2>
+      <ul id="lista-aportes" class="repetidos"></ul>
+    </section>
+  </div>
 </main>
 
 <main id="ajustes" class="pantalla" hidden>
@@ -333,6 +369,52 @@
       <div class="botones">
         <button type="button" id="cancelar-cat">Cancelar</button>
         <button type="submit" id="guardar-cat" class="principal">Guardar</button>
+      </div>
+    </footer>
+  </form>
+</dialog>
+
+<dialog id="hoja-meta" class="hoja" aria-labelledby="titulo-meta">
+  <form id="form-meta" novalidate>
+    <h2 id="titulo-meta" tabindex="-1"></h2>
+    <div class="cuerpo">
+      <div class="importe">
+        <input id="importe-meta" type="text" inputmode="decimal" autocomplete="off" placeholder="0,00" aria-label="Importe en euros" aria-describedby="lectura-meta">
+        <span aria-hidden="true">€</span>
+      </div>
+      <p id="lectura-meta" class="lectura" role="status"></p>
+      <label class="campo">Nombre <input id="campo-nombre-meta" type="text" maxlength="40" autocomplete="off" enterkeyhint="done" placeholder="Viaje, coche…"></label>
+      <label class="campo">Para el <input id="fecha-meta" type="date" required></label>
+      <button type="button" id="borrar-meta" class="enlace">Borrar meta</button>
+    </div>
+    <footer>
+      <p id="error-meta" class="error" role="alert"></p>
+      <div class="botones">
+        <button type="button" id="cancelar-meta">Cancelar</button>
+        <button type="submit" id="guardar-meta" class="principal">Guardar</button>
+      </div>
+    </footer>
+  </form>
+</dialog>
+
+<dialog id="hoja-aporte" class="hoja" aria-labelledby="titulo-aporte">
+  <form id="form-aporte" novalidate>
+    <h2 id="titulo-aporte" tabindex="-1"></h2>
+    <div class="cuerpo">
+      <div class="importe">
+        <input id="importe-aporte" type="text" inputmode="decimal" autocomplete="off" placeholder="0,00" aria-label="Importe en euros" aria-describedby="lectura-aporte">
+        <span aria-hidden="true">€</span>
+      </div>
+      <p id="lectura-aporte" class="lectura" role="status"></p>
+      <p id="nota-aporte" class="nota"></p>
+      <label class="campo">Fecha <input id="fecha-aporte" type="date" required></label>
+      <button type="button" id="borrar-aporte" class="enlace">Borrar</button>
+    </div>
+    <footer>
+      <p id="error-aporte" class="error" role="alert"></p>
+      <div class="botones">
+        <button type="button" id="cancelar-aporte">Cancelar</button>
+        <button type="submit" id="guardar-aporte" class="principal">Guardar</button>
       </div>
     </footer>
   </form>
