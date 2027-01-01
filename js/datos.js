@@ -152,6 +152,8 @@ export const ponerAjuste = (clave, valor) => transaccion(['ajustes'], 'readwrite
 
 export const guardarCategoria = (c) => transaccion(['categorias'], 'readwrite', (tx) => pedir(tx.objectStore('categorias').put(c)));
 
+export const guardarCategorias = (lista) => transaccion(['categorias'], 'readwrite', (tx) => Promise.all(lista.map((c) => pedir(tx.objectStore('categorias').put(c)))));
+
 export async function guardarMeta(m) {
   comprobarMeta(m);
   return transaccion(['metas'], 'readwrite', (tx) => pedir(tx.objectStore('metas').put(m)));

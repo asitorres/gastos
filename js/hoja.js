@@ -4,7 +4,7 @@ import { $, avisarDeshacer, crear, hayDeshacerPendiente, hecho, quitarHecho } fr
 import { borrarMovimiento, guardarMovimiento } from './datos.js';
 import { escribirImporte, leerImporte } from './dinero.js';
 import { esFecha, hoy } from './fechas.js';
-import { icono } from './iconos.js';
+import { icono, iconoDe, rotulo } from './iconos.js';
 
 let original = null; // El movimiento que se edita, o null si es nuevo.
 let borrador = null;
@@ -18,7 +18,8 @@ export function pintarCategorias() {
     const r = crear('div', 'rejilla');
     f.append(crear('legend', '', titulo), r);
     for (const c of estado.categorias.values()) {
-      if (c.tipo !== tipo) continue;
+      // Una oculta solo se ve si es la del movimiento que se edita.
+      if (c.tipo !== tipo || (c.oculta && c.id !== elegida && c.id !== original?.categoria)) continue;
       const l = crear('label');
       const i = crear('input');
       i.type = 'radio';
@@ -26,12 +27,29 @@ export function pintarCategorias() {
       i.value = c.id;
       i.checked = c.id === elegida;
       i.setAttribute('aria-label', `${titulo}: ${c.nombre}`);
-      l.append(i, icono(c.icono), crear('span', '', c.nombre));
+      l.append(i, iconoDe(c), rotulo(c.nombre));
       r.append(l);
     }
+    const mas = crear('button');
+    mas.type = 'button';
+    mas.dataset.mas = tipo;
+    mas.setAttribute('aria-label', `Más categorías de ${tipo}`);
+    mas.append(icono('mas'), crear('span', '', 'Más'));
+    mas.onclick = () => document.dispatchEvent(new CustomEvent('mas-categorias', { detail: { tipo, elegir: ponerCategoria } }));
+    r.append(mas);
     return f;
   });
   $('categorias').replaceChildren(...grupos);
+}
+
+// La elegida en el catálogo queda puesta en el movimiento.
+function ponerCategoria(id) {
+  const i = document.querySelector(`#categorias input[value="${CSS.escape(id)}"]`);
+  if (!i) return;
+  i.checked = true;
+  i.focus({ preventScroll: true });
+  i.parentElement.scrollIntoView({ block: 'nearest' });
+  $('error').textContent = '';
 }
 
 export function abrirHoja(m = null, fecha = null) {
@@ -42,6 +60,7 @@ export function abrirHoja(m = null, fecha = null) {
   // El id nace con la hoja: reintentar un guardado nunca duplica el movimiento.
   borrador = m ? { ...m } : { id: crypto.randomUUID(), creado: Date.now(), cuenta: 'personal' };
   incierto = false;
+  pintarCategorias();
   fechaPuesta = m || fecha ? '' : hoy();
   $('titulo-hoja').textContent = m ? 'Editar movimiento' : 'Nuevo movimiento';
   $('borrar').hidden = !m;

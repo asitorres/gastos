@@ -2,14 +2,13 @@
 import { anotarCambio, estado, sumar } from './estado.js';
 import { $, avisarError, plural } from './ui.js';
 import { ponerAjuste } from './datos.js';
+import { preferencia } from './preferencias.js';
 import { filaSuelta } from './lista.js';
 import { previstos } from './recurrencia.js';
 import { diferencia } from './analisis.js';
 import { escribirImporte } from './dinero.js';
 import { diasDelMes, mesAnterior, nombreMes, partes, sumarDias } from './fechas.js';
 
-const PROXIMOS = 5;
-const ULTIMOS = 5;
 const VENTANA = 30; // Días de cobros previstos que se ven en Inicio; el resto, en Calendario.
 
 // Compara con el mes anterior hasta el mismo día: así un mes a medias no parece más barato.
@@ -43,6 +42,8 @@ let todos = false;
 
 export function pintarInicio({ nuevo } = {}) {
   const { dia, movimientos } = estado;
+  const PROXIMOS = Number(preferencia('inicio-proximos')); // 0, no se muestran.
+  const ULTIMOS = Number(preferencia('inicio-ultimos'));
   const vista = VISTAS[estado.ajustes.get('vista')] ? estado.ajustes.get('vista') : 'gastos';
   const { anio, mes } = partes(dia);
   const finDeMes = `${dia.slice(0, 7)}-${diasDelMes(anio, mes)}`;
@@ -66,7 +67,7 @@ export function pintarInicio({ nuevo } = {}) {
   $('pendiente').textContent = escribirImporte(pendiente.gasto);
   $('por-cobrar').textContent = escribirImporte(pendiente.ingreso);
   $('bloque-por-cobrar').hidden = !pendiente.ingreso;
-  $('bloque-proximos').hidden = !futuros.length;
+  $('bloque-proximos').hidden = !futuros.length || !PROXIMOS;
   $('ver-proximos').hidden = futuros.length <= PROXIMOS;
   $('ver-proximos').textContent = todos ? 'Ver menos' : `Ver los ${plural(futuros.length, 'próximo', 'próximos')}`;
   $('bloque-ultimos').hidden = !pasados.length;

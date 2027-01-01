@@ -12,7 +12,9 @@ import { entrarCatalogo, pintarCatalogo, pintarSuscripciones } from './suscripci
 import { abrirRecurrente, despuesDeCrear, pintarCategoriasRecurrente } from './recurrentes.js';
 import { elegirFicha, pintarFicha } from './ficha.js';
 import { pintarCopia } from './copia.js';
-import { pintarAnalisis } from './analisis.js';
+import { pintarAnalisis, ponerPeriodo } from './analisis.js';
+import { pintarPreferencias, preferencia } from './preferencias.js';
+import './catalogo.js';
 import { elegirMeta, pintarMeta, pintarMetas, ponerAporteDeHoy } from './metas.js';
 
 /* ---------- Pantallas ---------- */
@@ -27,7 +29,7 @@ const pintores = {
   analisis: pintarAnalisis,
   metas: pintarMetas,
   meta: pintarMeta,
-  ajustes: () => { $('cuantos').textContent = numero(estado.movimientos.length); },
+  ajustes: () => { pintarPreferencias(); $('cuantos').textContent = numero(estado.movimientos.length); },
   'ajustes-categorias': pintarCategoriasAjustes,
 };
 const ENCIMA = ['historial', 'ajustes', 'ajustes-categorias', 'catalogo', 'ficha', 'metas', 'meta'];
@@ -126,10 +128,23 @@ async function prepararSinConexion() {
 
 /* ---------- Arranque ---------- */
 
+let abierta = false;
+
+// Solo al abrir: después manda lo que elija el usuario.
+function aplicarPreferencias() {
+  abierta = true;
+  ponerPeriodo(preferencia('periodo-analisis'));
+  const destino = preferencia('pantalla-inicial');
+  if (destino === 'inicio' || pantalla !== 'inicio' || document.querySelector('dialog[open]')) return;
+  history.replaceState({ pantalla: destino, encima: 0 }, '');
+  ir(destino);
+}
+
 async function iniciar() {
   try {
     await recargar();
     quitarAviso('aviso-datos');
+    if (!abierta) aplicarPreferencias();
     document.documentElement.dataset.listo = '';
   } catch (e) {
     console.error(e);

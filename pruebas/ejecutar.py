@@ -654,6 +654,123 @@ def parte_categorias(c, base, srv):
     prueba('La barra inferior no acumula pantallas', c.js('history.state.encima') == 0 and c.js('history.length') <= largo + 1)
 
 
+def parte_catalogo(c, base, srv):
+    decir('--- Catálogo de categorías y ajustes')
+    c.app(base)
+    serie = sorted(c.js(TODO)['categorias'], key=lambda x: x['orden'])
+    r = c.js("""import('./js/catalogo.js').then(async ({ CATALOGO }) => { const { ELEGIBLES } = await import('./js/iconos.js'); const { normalizar } = await import('./js/historial.js');
+        return Object.entries(CATALOGO).map(([t, g]) => { const l = g.flatMap((x) => x[1]); return { t, n: l.length, ids: new Set(l.map((x) => x[0])).size, nombres: new Set(l.map((x) => normalizar(x[1]))).size,
+            largos: l.filter((x) => x[1].length > 20).map((x) => x[1]), sinIcono: l.filter((x) => !ELEGIBLES.includes(x[2])).map((x) => x[1]), todos: l.map((x) => [x[0], x[1]]) }; }); })""")
+    prueba('Catálogo sin repetidos, con icono y nombres que caben', all(x['n'] == x['ids'] == x['nombres'] and not x['largos'] and not x['sinIcono'] for x in r), [(x['t'], x['n'], x['largos'], x['sinIcono']) for x in r])
+    ids = [i for x in r for i, _ in x['todos']]
+    prueba('Gasto e ingreso no comparten ids y están las de serie', len(ids) == len(set(ids)) and all([x['id'], x['nombre']] in [y for z in r for y in z['todos']] for x in serie))
+
+    anotar(c, '45,20', 'ocio')
+    c.tocar('[data-mas=gasto]')
+    c.captura('70-catalogo')
+    medir(c, 'Catálogo', '#hoja-catalogo')
+    partidas = c.js("[...document.querySelectorAll('#catalogo-categorias button span')].filter((s) => { const n = s.textContent.split(' ').length, r = document.createRange(); r.selectNodeContents(s); return new Set([...r.getClientRects()].map((x) => Math.round(x.top))).size > n; }).map((s) => s.textContent)")
+    prueba('Ninguna palabra partida, salvo Electrodomésticos', set(partidas) <= {'Electrodomésticos'}, partidas)
+    c.tocar('#buscar-categoria')
+    c.escribir('GASÓIL')
+    prueba('Busca por otras palabras, sin tildes', c.js("[...document.querySelectorAll('#catalogo-categorias button')].map((b) => b.textContent)") == ['Gasolina'])
+    c.tocar('[data-categoria=gasolina]')
+    c.esperar("!document.getElementById('hoja-catalogo').open", 'la elección')
+    prueba('La elegida se añade y queda puesta en el movimiento', c.js("document.querySelector('[name=categoria]:checked').value") == 'gasolina' and c.js("document.getElementById('importe').value") == '45,20')
+    c.captura('71-anadir-con-gasolina')
+    c.tocar('#guardar')
+    c.esperar(CERRADA, 'el guardado')
+    prueba('Guarda el gasto en la categoría nueva', c.js(LEER)[0]['categoria'] == 'gasolina')
+    orden = "[...document.querySelectorAll('#cat-gasto .nombre')].map((x) => x.textContent)"
+    c.tocar('.cabecera [data-ir=ajustes]')
+    c.tocar('[data-ir=ajustes-categorias]')
+    prueba('Las nuevas van antes de Otros', c.js(orden)[-2:] == ['Gasolina', 'Otros'])
+
+    c.tocar('[data-catalogo=gasto]')
+    for i in ('mascotas', 'mascotas', 'gasolina', 'seguros'):
+        c.tocar(f'[data-categoria={i}]')
+        time.sleep(.2)
+    prueba('Desde Ajustes se añaden varias sin repetir ninguna', c.js(orden) == [x['nombre'] for x in serie if x['tipo'] == 'gasto'][:-1] + ['Gasolina', 'Mascotas', 'Seguros', 'Otros'], c.js(orden))
+    c.tocar('#cerrar-catalogo')
+
+    abrir = lambda nombre: c.js(f"[...document.querySelectorAll('#cat-gasto .fila')].find((b) => b.textContent.startsWith('{nombre}')).click()")
+    cerrada = "!document.getElementById('hoja-cat').open"
+    abrir('Ocio')
+    rellenar(c, 'nombre-cat', 'Planes')
+    c.tocar('#colores-cat input[value="#B8468F"]')
+    c.captura('72-editar-categoria')
+    medir(c, 'Editar con color', '#hoja-cat')
+    c.tocar('#guardar-cat')
+    c.esperar(cerrada, 'el color')
+    c.tocar('[data-catalogo=gasto]')
+    c.tocar('[data-categoria=ocio]')
+    time.sleep(.2)
+    c.tocar('#cerrar-catalogo')
+    cats = {x['nombre']: x for x in c.js(TODO)['categorias'] if x['tipo'] == 'gasto'}
+    prueba('Añadir una que se renombró no pisa la renombrada', cats['Planes']['id'] == 'ocio' and cats['Planes']['color'] == '#B8468F' and cats['Ocio']['id'] != 'ocio')
+    abrir('Gasolina')
+    c.tocar('#visible-cat')
+    c.tocar('#guardar-cat')
+    c.esperar(cerrada, 'ocultar')
+    c.captura('73-categorias')
+    c.tocar('#ordenar')
+    medir(c, 'Ordenar', '#ajustes-categorias')
+    c.tocar('[data-mover="seguros -1"]')
+    time.sleep(.2)
+    c.captura('74-ordenar')
+    prueba('Cambia el orden y deja el foco en la flecha', c.js(orden).index('Seguros') == c.js(orden).index('Mascotas') - 1 and c.js("document.activeElement.dataset.mover") == 'seguros -1', c.js(orden))
+    antes = c.js(orden)
+    c.tocar('#ordenar')
+    c.app(base)
+    c.tocar('#anadir')
+    en_hoja = "[...document.querySelectorAll('#categorias fieldset:first-child label')].map((x) => x.textContent)"
+    prueba('El orden se conserva y la oculta no sale al añadir', c.js(en_hoja) == [x for x in antes if x != 'Gasolina'], c.js(en_hoja))
+    c.captura('75-anadir')
+    c.tocar('#cancelar')
+    c.tocar('#ultimos .mov')
+    prueba('Un movimiento de la oculta conserva su categoría al editarlo', c.js("document.querySelector('[name=categoria]:checked')?.value") == 'gasolina')
+    c.tocar('#cancelar')
+    c.tocar('#anadir')
+    c.tocar('[data-mas=gasto]')
+    c.tocar('[data-categoria=gasolina]')
+    c.esperar("!document.getElementById('hoja-catalogo').open", 'mostrarla')
+    prueba('Elegir la oculta en el catálogo la vuelve a mostrar', c.js("document.querySelector('[name=categoria]:checked').value") == 'gasolina' and not [x for x in c.js(TODO)['categorias'] if x['id'] == 'gasolina' and x.get('oculta')])
+    c.tocar('#cancelar')
+    prueba('La copia conserva color y oculta, y descarta un color inventado', c.js("""import('./js/copia.js').then(async (m) => { const d = await (await import('./js/datos.js')).cargar();
+        d.categorias.find((x) => x.id === 'casa').oculta = true; d.categorias.find((x) => x.id === 'salud').color = 'url(x)';
+        const r = m.leerCopia(JSON.stringify(m.hacerCopia(d, '2027-01-01'))).categorias, de = (i) => r.find((x) => x.id === i); return [de('ocio').color, de('casa').oculta, de('salud').color ?? null]; })""") == ['#B8468F', True, None])
+    c.js("import('./js/datos.js').then(async (m) => { const d = await m.cargar(); await m.guardarCategorias(d.categorias.filter((x) => x.tipo === 'ingreso' && x.id !== 'nomina').map((x) => ({ ...x, oculta: true }))); })")
+    c.app(base)
+    c.tocar('.cabecera [data-ir=ajustes]')
+    c.tocar('[data-ir=ajustes-categorias]')
+    c.tocar('#cat-ingreso .fila')
+    prueba('La última visible no se puede ocultar ni borrar', c.js("document.getElementById('campo-visible').hidden && document.getElementById('borrar-cat').hidden"))
+    c.tocar('#cancelar-cat')
+
+    c.tocar('main:not([hidden]) .volver')
+    c.esperar("!document.getElementById('ajustes').hidden", 'Ajustes')
+    c.captura('76-ajustes')
+    medir(c, 'Ajustes', '#ajustes')
+    for clave, valor in (('inicio-ultimos', '0'), ('periodo-analisis', '6'), ('pantalla-inicial', 'analisis'), ('aviso-copia-dias', '7')):
+        rellenar(c, f'pref-{clave}', valor, 'change')
+    time.sleep(.3)
+    c.app(base)
+    prueba('Abre en la pantalla y el periodo elegidos', not c.js("document.getElementById('analisis').hidden") and c.js("document.getElementById('titulo-gasto').textContent") == 'Gasto de 6 meses')
+    c.captura('77-analisis')
+    c.tocar('nav [data-ir=inicio]')
+    prueba('Inicio sin últimos movimientos', c.js("document.getElementById('bloque-ultimos').hidden"))
+    f = fijar_fecha(c, time.strftime('%Y-%m-%dT12:00:00', time.localtime(time.time() + 8 * 86400)))
+    c.app(base)
+    prueba('Recuerda la copia a los 7 días', c.js("!!document.getElementById('aviso-copia')"))
+    c.js("import('./js/datos.js').then((m) => m.ponerAjuste('aviso-copia-dias', '0'))")
+    c.app(base)
+    prueba('Con Nunca, no la recuerda', not c.js("!!document.getElementById('aviso-copia')"))
+    c.js("import('./js/datos.js').then((m) => Promise.all([m.ponerAjuste('pantalla-inicial', 'nada'), m.ponerAjuste('inicio-ultimos', 99)]))")
+    c.app(base)
+    prueba('Un ajuste desconocido cuenta como el de serie', not c.js("document.getElementById('inicio').hidden") and c.js("document.querySelectorAll('#ultimos .mov').length") == 1)
+    c.cdp('Page.removeScriptToEvaluateOnNewDocument', identifier=f)
+
+
 def parte_categoria_incierta(c, base, srv):
     decir('--- Categoría de la que no se sabe si se guardó')
     c.app(base)
@@ -692,6 +809,10 @@ def parte_migracion4(c, base, srv):
 
 def parte_migracion5(c, base, srv):
     migrar(c, base, '4a7aec4', '0.4.1')
+
+
+def parte_migracion7(c, base, srv):
+    migrar(c, base, 'a311c75', '0.7.0')
 
 
 def migrar(c, base, commit, version):
@@ -1664,7 +1785,7 @@ def parte_resistencia(c, base, srv):
 
 
 # Las de rendimiento van solas, para que las demás no alteren los tiempos.
-PARTES = {'migracion1': parte_migracion1, 'migracion2': parte_migracion2, 'migracion3': parte_migracion3, 'migracion4': parte_migracion4, 'migracion5': parte_migracion5, 'metas': parte_metas, 'suscripciones': parte_suscripciones, 'cobros': parte_cobros, 'analisis': parte_analisis, 'estrecho': parte_estrecho, 'calendario': parte_calendario, 'cat_incierta': parte_categoria_incierta, 'movimientos': parte_movimientos, 'categorias': parte_categorias, 'copias': parte_copias, 'incierto': parte_incierto, 'bloqueos': parte_bloqueos, 'resistencia': parte_resistencia, 'uso': parte_uso, 'diseno': parte_diseno, 'sinconexion': parte_sinconexion, 'rendimiento': parte_rendimiento}
+PARTES = {'migracion1': parte_migracion1, 'migracion2': parte_migracion2, 'migracion3': parte_migracion3, 'migracion4': parte_migracion4, 'migracion5': parte_migracion5, 'migracion7': parte_migracion7, 'catalogo': parte_catalogo, 'metas': parte_metas, 'suscripciones': parte_suscripciones, 'cobros': parte_cobros, 'analisis': parte_analisis, 'estrecho': parte_estrecho, 'calendario': parte_calendario, 'cat_incierta': parte_categoria_incierta, 'movimientos': parte_movimientos, 'categorias': parte_categorias, 'copias': parte_copias, 'incierto': parte_incierto, 'bloqueos': parte_bloqueos, 'resistencia': parte_resistencia, 'uso': parte_uso, 'diseno': parte_diseno, 'sinconexion': parte_sinconexion, 'rendimiento': parte_rendimiento}
 
 
 def ejecutar_parte(nombre):

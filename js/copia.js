@@ -5,13 +5,13 @@ import { borrarTodo, cargar, comprobar, ponerAjuste, reemplazarTodo } from './da
 import { aTexto, diasEntre, esFecha, hoy } from './fechas.js';
 import { comprobarRecurrente, desdePendiente, fechasEntre } from './recurrencia.js';
 import { comprobarMeta } from './ahorro.js';
-import { ELEGIBLES } from './iconos.js';
+import { COLORES, ELEGIBLES } from './iconos.js';
+import { preferencia } from './preferencias.js';
 import { releer } from './hoja.js';
 import { VERSION } from './version.js';
 
 const MAX_ATRASADOS = 5000;
 const FORMATO = 3; // El 1 no tenía recurrentes; el 2 no tenía metas.
-const DIAS_AVISO = 30;
 
 // El presupuesto de la 0.4.0 ya no existe: sus ajustes ni se exportan ni se importan.
 const sinPresupuesto = (ajustes) => ajustes.filter((a) => a.clave !== 'presupuesto' && a.clave !== 'presupuesto-visto');
@@ -49,10 +49,14 @@ export function leerCopia(texto) {
 
   const categorias = c.categorias.map((x, i) => {
     if (typeof x.nombre !== 'string' || !x.nombre.trim() || !['gasto', 'ingreso'].includes(x.tipo)) throw new Error('La copia tiene una categoría que no es válida.');
-    return { ...x, orden: Number.isFinite(x.orden) ? x.orden : i, icono: ELEGIBLES.includes(x.icono) ? x.icono : 'puntos' };
+    const { color, oculta, ...resto } = x;
+    return { ...resto, ...(COLORES.includes(color) && { color }), ...(oculta === true && { oculta }), orden: Number.isFinite(x.orden) ? x.orden : i, icono: ELEGIBLES.includes(x.icono) ? x.icono : 'puntos' };
   });
   for (const t of ['gasto', 'ingreso']) {
-    if (!categorias.some((x) => x.tipo === t)) throw new Error('La copia está incompleta: faltan categorías.');
+    const suyas = categorias.filter((x) => x.tipo === t);
+    if (!suyas.length) throw new Error('La copia está incompleta: faltan categorías.');
+    // Con todas ocultas no se podría apuntar nada.
+    if (suyas.every((x) => x.oculta)) delete suyas[0].oculta;
   }
   const cuentas = c.cuentas.map((x) => {
     if (typeof x.nombre !== 'string') throw new Error('La copia tiene una cuenta que no es válida.');
@@ -158,7 +162,8 @@ export function pintarCopia() {
   const dias = diasSinCopia([...estado.movimientos, ...estado.metas], exportado, estado.dia);
   const hace = exportado && diasEntre(exportado, estado.dia);
   $('ultima-copia').textContent = !exportado ? 'Nunca' : hace <= 0 ? 'Hoy' : hace === 1 ? 'Ayer' : `Hace ${hace} días`;
-  if (dias >= DIAS_AVISO) avisar('aviso-copia', `Llevas ${dias} días sin exportar tus datos.`, [['Exportar', exportar]]);
+  const cada = Number(preferencia('aviso-copia-dias')); // 0, nunca.
+  if (cada && dias >= cada) avisar('aviso-copia', `Llevas ${dias} días sin exportar tus datos.`, [['Exportar', exportar]]);
   else quitarAviso('aviso-copia');
 }
 

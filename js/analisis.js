@@ -5,7 +5,7 @@ import { escribirImporte } from './dinero.js';
 import { diasDelMes, nombreMes, partes, sumarMeses } from './fechas.js';
 import { lineaDelMes } from './linea.js';
 import { previstos } from './recurrencia.js';
-import { icono, svg } from './iconos.js';
+import { icono, iconoDe, svg, tenir } from './iconos.js';
 
 // Los gastos fijos que no son suscripciones no llevan ni servicio ni color.
 const esSuscripcion = (m) => Boolean(m.recurrente && (m.servicio || m.color));
@@ -130,8 +130,10 @@ export function pintarAnalisis() {
     const c = estado.categorias.get(id);
     const li = crear('li', 'medida');
     const d = crear('div', 'linea-medida');
-    d.append(icono(c?.icono), crear('span', 'que', c?.nombre ?? 'Sin categoría'), ...enPorcentaje(importe, deAntes.get(id)), crear('span', 'cuanto', escribirImporte(importe)));
-    li.append(d, barra((importe * 100) / a.gasto));
+    d.append(iconoDe(c), crear('span', 'que', c?.nombre ?? 'Sin categoría'), ...enPorcentaje(importe, deAntes.get(id)), crear('span', 'cuanto', escribirImporte(importe)));
+    const b = barra((importe * 100) / a.gasto);
+    tenir(b, c);
+    li.append(d, b);
     return li;
   }));
 
@@ -159,7 +161,7 @@ function ponerTotal(id, v) {
 function pintarFiltro(ids) {
   const caja = $('filtro-analisis');
   const lista = ['', ...ids, ...(categoria && !ids.includes(categoria) ? [categoria] : [])];
-  const clave = lista.map((id) => `${id}:${estado.categorias.get(id)?.nombre}`).join('|');
+  const clave = lista.map((id) => `${id}:${estado.categorias.get(id)?.nombre}:${estado.categorias.get(id)?.icono}:${estado.categorias.get(id)?.color}`).join('|');
   caja.hidden = lista.length < 3;
   if (caja.dataset.clave !== clave) {
     const x = caja.scrollLeft;
@@ -171,7 +173,7 @@ function pintarFiltro(ids) {
       i.type = 'radio';
       i.name = 'categoria-analisis';
       i.value = id;
-      l.append(i, ...(id ? [icono(c?.icono)] : []), crear('span', '', id ? c?.nombre ?? 'Sin categoría' : 'Todas'));
+      l.append(i, ...(id ? [iconoDe(c)] : []), crear('span', '', id ? c?.nombre ?? 'Sin categoría' : 'Todas'));
       return l;
     }));
     caja.scrollLeft = x;
@@ -203,6 +205,12 @@ function columnas(meses) {
     s.append(t);
   });
   return s;
+}
+
+// Al abrir la app, el periodo elegido en Ajustes.
+export function ponerPeriodo(valor) {
+  cuantos = Number(valor);
+  document.querySelector(`[name=periodo][value="${valor}"]`).checked = true;
 }
 
 for (const r of document.querySelectorAll('[name=periodo]')) {
