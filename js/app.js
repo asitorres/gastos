@@ -17,6 +17,10 @@ import { pintarPreferencias, preferencia } from './preferencias.js';
 import './catalogo.js';
 import { elegirMeta, pintarMeta, pintarMetas, ponerAporteDeHoy } from './metas.js';
 
+// El cuadro del foco solo se enseña a quien se mueve con el teclado, no al tocar.
+addEventListener('keydown', (e) => { if (e.key === 'Tab' || e.key.startsWith('Arrow')) document.documentElement.classList.add('con-tabulador'); }, true);
+addEventListener('pointerdown', () => document.documentElement.classList.remove('con-tabulador'), true);
+
 /* ---------- Pantallas ---------- */
 
 const pintores = {

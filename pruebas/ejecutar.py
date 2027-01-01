@@ -387,6 +387,18 @@ def parte_diseno(c, base, srv):
     prueba('Al volver otro día cambia el mes', [antes, c.js("document.getElementById('rotulo-total').textContent")] == ['Gasto de enero', 'Gasto de febrero'])
     c.cdp('Page.removeScriptToEvaluateOnNewDocument', identifier=f)
 
+    # Safari da :focus-visible a los desplegables aunque se toquen con el dedo; aquí se imita con focus().
+    c.app(base)
+    marco = '''(() => { const s = document.getElementById('vista'); s.focus();
+        const e = getComputedStyle(s.closest('.selector'));
+        return [s.matches(':focus-visible'), e.outlineStyle, e.outlineColor]; })()'''
+    prueba('Sin cuadro blanco al abrir un desplegable', c.js(marco) == [True, 'solid', 'rgba(0, 0, 0, 0)'], c.js(marco))
+    for tipo in ('keyDown', 'keyUp'):
+        c.cdp('Input.dispatchKeyEvent', type=tipo, key='Tab', code='Tab', windowsVirtualKeyCode=9)
+    prueba('Con tabulador sí se marca', c.js(marco) == [True, 'solid', 'rgb(255, 255, 255)'], c.js(marco))
+    c.tocar('.rotulo, h1')
+    prueba('Al volver a tocar se quita', c.js("getComputedStyle(document.documentElement).getPropertyValue('--foco')") == 'transparent')
+
     c.cdp('Emulation.setEmulatedMedia', features=[{'name': 'prefers-reduced-motion', 'value': 'reduce'}])
     c.app(base)
     c.tocar('#anadir')
