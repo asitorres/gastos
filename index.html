@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#000000">
+<meta name="format-detection" content="telephone=no, date=no, address=no, email=no">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Gastos">
+<title>Gastos</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="iconos/icono-192.png">
+<link rel="apple-touch-icon" href="iconos/icono-180.png">
+<link rel="stylesheet" href="estilos.css">
+<script type="module" src="js/app.js"></script>
+</head>
+<body>
+<div id="avisos"></div>
+
+<main id="inicio" class="pantalla">
+  <h1 id="mes"></h1>
+  <p class="rotulo">Gastado este mes</p>
+  <p id="total" class="total"></p>
+  <p class="ingresos"><span>Ingresos</span> <span id="ingresos"></span></p>
+  <div id="linea"></div>
+  <div id="lista"></div>
+  <div id="fin-lista"></div>
+</main>
+
+<main id="ajustes" class="pantalla" hidden>
+  <h1>Ajustes</h1>
+
+  <h2>Prueba de Calendario</h2>
+  <p class="nota">Crea un evento mensual a las 10:00 que empieza pasado mañana, con alerta un día antes. Prueba la primera forma y, si no funciona, las otras.</p>
+  <div class="grupo">
+    <button type="button" class="fila" data-evento="abrir">Abrir en Calendario</button>
+    <button type="button" class="fila" data-evento="compartir">Compartir el evento</button>
+    <button type="button" class="fila" data-evento="descargar">Descargar el evento</button>
+  </div>
+
+  <h2>Estado</h2>
+  <dl class="grupo">
+    <div class="fila"><dt>Movimientos guardados</dt><dd id="cuantos"></dd></div>
+    <div class="fila"><dt>Uso sin conexión</dt><dd id="sin-conexion">Preparando</dd></div>
+    <div class="fila"><dt>Datos protegidos</dt><dd id="protegidos">Comprobando</dd></div>
+    <div class="fila"><dt>Versión</dt><dd id="version"></dd></div>
+  </dl>
+  <p class="nota" id="nota-protegidos" hidden>El iPhone podría borrar los datos si se queda sin espacio. Con la app instalada en la pantalla de inicio, el riesgo es menor.</p>
+  <p class="nota">Los datos solo están en este dispositivo.</p>
+</main>
+
+<nav aria-label="Principal">
+  <button type="button" data-ir="inicio" aria-current="page"><span>Inicio</span></button>
+  <button type="button" id="anadir" aria-label="Añadir movimiento"></button>
+  <button type="button" data-ir="ajustes"><span>Ajustes</span></button>
+</nav>
+
+<dialog id="hoja" aria-labelledby="titulo-hoja">
+  <form id="formulario" novalidate>
+    <header>
+      <h2 id="titulo-hoja">Nuevo movimiento</h2>
+    </header>
+    <div class="cuerpo">
+      <div class="importe">
+        <input id="importe" type="text" inputmode="decimal" autocomplete="off" placeholder="0,00" aria-label="Importe en euros" aria-describedby="lectura">
+        <span aria-hidden="true">€</span>
+      </div>
+      <p id="lectura" role="status"></p>
+      <div id="categorias"></div>
+      <label class="campo">Fecha <input id="fecha" type="date" required></label>
+      <label class="campo">Nota <input id="nota" type="text" maxlength="120" autocomplete="off" enterkeyhint="done" placeholder="Opcional"></label>
+    </div>
+    <footer>
+      <p id="error" role="alert"></p>
+      <div class="botones">
+        <button type="button" id="cancelar">Cancelar</button>
+        <button type="submit" id="guardar">Guardar</button>
+      </div>
+    </footer>
+  </form>
+</dialog>
+
+<p id="hecho" role="status"></p>
+<noscript>Esta app necesita JavaScript.</noscript>
+</body>
+</html>
