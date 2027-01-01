@@ -4,8 +4,6 @@ import { $, avisar, avisarDeshacer, avisarError, hayDeshacerPendiente, hecho, pl
 import { borrarTodo, cargar, comprobar, ponerAjuste, reemplazarTodo } from './datos.js';
 import { aTexto, diasEntre, esFecha, hoy } from './fechas.js';
 import { comprobarRecurrente, desdePendiente, fechasEntre } from './recurrencia.js';
-import { comprobarPresupuesto } from './presupuesto.js';
-import { MAXIMO } from './dinero.js';
 import { ELEGIBLES } from './iconos.js';
 import { releer } from './hoja.js';
 import { VERSION } from './version.js';
@@ -78,8 +76,8 @@ export function leerCopia(texto) {
     if (r.estado === 'activa') atrasados += fechasEntre(r, desdePendiente(r), hoy()).length;
     if (atrasados > MAX_ATRASADOS) throw new Error('Tiene demasiados cobros atrasados por apuntar.');
   }
-  const ajustes = c.ajustes.filter((a) => a.clave !== 'exportado' && a.clave !== 'presupuesto-visto')
-    .map((a) => (a.clave === 'presupuesto' ? { clave: a.clave, valor: comprobarPresupuesto(a.valor, tipos, MAXIMO) } : a));
+  // El presupuesto de la 0.4.0 ya no existe.
+  const ajustes = c.ajustes.filter((a) => !['exportado', 'presupuesto', 'presupuesto-visto'].includes(a.clave));
   // La copia importada ya es una copia: el aviso cuenta desde su fecha.
   if (esFecha(c.exportado)) ajustes.push({ clave: 'exportado', valor: c.exportado });
   return { movimientos, categorias, cuentas, ajustes, recurrentes: c.recurrentes };
@@ -167,7 +165,7 @@ async function importar(archivo) {
   }
   const ok = await preguntar({
     titulo: 'Importar la copia',
-    texto: `La copia tiene ${plural(nuevos.movimientos.length, 'movimiento', 'movimientos')}. Sustituye todo lo que hay ahora: ${plural(estado.movimientos.length, 'movimiento', 'movimientos')}, tus suscripciones, tus categorías y tu presupuesto.${estado.ajustes.has('presupuesto') && !nuevos.ajustes.some((a) => a.clave === 'presupuesto') ? ' La copia no lleva presupuesto.' : ''}${avisosEnCalendario()}`,
+    texto: `La copia tiene ${plural(nuevos.movimientos.length, 'movimiento', 'movimientos')}. Sustituye todo lo que hay ahora: ${plural(estado.movimientos.length, 'movimiento', 'movimientos')}, tus suscripciones y tus categorías.${avisosEnCalendario()}`,
     botones: [{ texto: 'Sustituir mis datos', valor: 'si', principal: true }],
   });
   if (!ok) return;
@@ -201,7 +199,7 @@ async function vaciar() {
   const n = plural(estado.movimientos.length, 'movimiento', 'movimientos');
   if (!(await preguntar({
     titulo: 'Borrar todos los datos',
-    texto: `Se borran ${n}, tus suscripciones, tus categorías, tu presupuesto y los ajustes. Si quieres conservarlos, exporta antes una copia.${avisosEnCalendario()}`,
+    texto: `Se borran ${n}, tus suscripciones, tus categorías y los ajustes. Si quieres conservarlos, exporta antes una copia.${avisosEnCalendario()}`,
     botones: [{ texto: 'Continuar', valor: 'si' }],
   }))) return;
   if (!(await preguntar({

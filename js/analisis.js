@@ -4,7 +4,6 @@ import { $, crear } from './ui.js';
 import { escribirImporte } from './dinero.js';
 import { nombreMes, sumarMeses } from './fechas.js';
 import { icono, svg } from './iconos.js';
-import { barra } from './presupuesto.js';
 
 // Los gastos fijos que no son suscripciones no llevan ni servicio ni color.
 const esSuscripcion = (m) => Boolean(m.recurrente && (m.servicio || m.color));
@@ -41,6 +40,15 @@ export function porcentaje(parte, total) {
   const p = (parte * 100) / total;
   if (p < 1) return '<1 %';
   return `${p > 99 && p < 100 ? 99 : Math.round(p)} %`;
+}
+
+function barra(porcentaje, c = '') {
+  const b = crear('div', `progreso ${c}`);
+  b.setAttribute('aria-hidden', 'true');
+  const i = crear('i');
+  i.style.width = `${Math.min(100, Math.max(0, porcentaje))}%`;
+  b.append(i);
+  return b;
 }
 
 let cuantos = 1;

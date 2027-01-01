@@ -109,12 +109,11 @@ async function borrar() {
     return o;
   }));
 
-  const limite = estado.ajustes.get('presupuesto')?.categorias?.[c.id] ? ' Su presupuesto se quita.' : '';
   let destino = otras[0].id;
   if (tiene) {
     const pregunta = preguntar({
       titulo: `Borrar «${c.nombre}»`,
-      texto: `Tiene ${tiene}. ¿A qué categoría ${suyos + repetidos === 1 ? 'pasa' : 'pasan'}?${limite}`,
+      texto: `Tiene ${tiene}. ¿A qué categoría ${suyos + repetidos === 1 ? 'pasa' : 'pasan'}?`,
       contenido: elegir,
       botones: [{ texto: 'Pasar y borrar', valor: 'si', principal: true }],
     });
@@ -125,7 +124,7 @@ async function borrar() {
     destino = elegir.value;
   } else if (!(await preguntar({
     titulo: `Borrar «${c.nombre}»`,
-    texto: `No tiene movimientos.${limite}`,
+    texto: 'No tiene movimientos.',
     botones: [{ texto: 'Borrar', valor: 'si', principal: true }],
   }))) return;
 

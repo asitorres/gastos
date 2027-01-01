@@ -676,6 +676,10 @@ def parte_migracion3(c, base, srv):
     migrar(c, base, 'a1de944', '0.3.0')
 
 
+def parte_migracion4(c, base, srv):
+    migrar(c, base, 'c013083', '0.4.0')
+
+
 def migrar(c, base, commit, version):
     decir(f'--- De la versión {version} publicada a esta')
     vieja = SALIDA / f'v{version}'
@@ -923,7 +927,6 @@ def parte_analisis(c, base, srv):
     decir('--- Análisis')
     fijar_fecha(c, '2027-01-15T18:00:00')
     c.app(base)
-    prueba('Sin presupuesto lo dice en Inicio', c.js("document.getElementById('resumen-presupuesto').textContent") == 'Sin definir')
     c.tocar('[data-ir=analisis]')
     c.captura('43-analisis-vacio')
     movs = [{'id': f'a{n}', 'fecha': f, 'tipo': t, 'categoria': k, 'importe': i, 'cuenta': 'personal', 'nota': '', 'creado': 1} for n, (f, t, k, i) in enumerate(ANALISIS)]
@@ -957,114 +960,6 @@ def parte_analisis(c, base, srv):
     prueba('La tabla cabe con importes de un millón', c.js("(() => { const t = document.querySelector('.meses'); return t.offsetWidth <= t.parentElement.offsetWidth; })()"))
     medir(c, 'Análisis a 375 px', '.pantalla:not([hidden])')
     c.cdp('Emulation.setDeviceMetricsOverride', width=393, height=852, deviceScaleFactor=2, mobile=True)
-
-
-def parte_presupuesto(c, base, srv):
-    decir('--- Presupuesto')
-    f = fijar_fecha(c, '2027-01-15T18:00:00')
-    c.app(base)
-    ajuste = lambda k: c.js(f"import('./js/datos.js').then(async (m) => (await m.cargar()).ajustes.find((a) => a.clave === '{k}')?.valor ?? null)")
-    poner = lambda ident, v: c.js(f"(() => {{ const e = document.querySelector('#form-pre [data-id={ident}]'); e.value = '{v}'; e.dispatchEvent(new Event('input', {{ bubbles: true }})); }})()")
-    gastar = lambda n, cat, imp: c.js(f"Promise.all([import('./js/datos.js'), import('./js/estado.js')]).then(async ([d, e]) => {{ await d.guardarMovimiento({{ id: '{n}', tipo: 'gasto', cuenta: 'personal', categoria: '{cat}', importe: {imp}, fecha: '2027-01-14', nota: '', creado: 1 }}); await e.recargar(); }})")
-    aviso = lambda: c.js("document.querySelector('#aviso-presupuesto p')?.textContent ?? ''").replace('\u00a0', ' ')
-    prueba('Niveles exactos', c.js("import('./js/presupuesto.js').then((m) => [[7999, 10000], [8000, 10000], [9999, 10000], [10000, 10000], [10001, 10000], [0, 1]].map((x) => m.nivel(...x)))") == [0, 80, 80, 100, 100, 0])
-    c.tocar('[data-ir=presupuesto]')
-    c.captura('47-presupuesto-vacio')
-    c.tocar('#cambiar-presupuesto')
-    poner('total', '1.000')
-    poner('ocio', 'abc')
-    c.tocar('#guardar-pre')
-    prueba('Un importe que no se entiende no se guarda', 'Ocio' in c.js("document.getElementById('error-pre').textContent") and ajuste('presupuesto') is None)
-    poner('ocio', '50')
-    poner('casa', '1.200,50')
-    prueba('Avisa si las categorías suman más que el total', '250,50' in c.js("document.getElementById('suma-pre').textContent"))
-    c.captura('48-cambiar-presupuesto')
-    medir(c, 'Cambiar presupuesto', '#hoja-pre')
-    poner('casa', '')
-    poner('comida', '300')
-    c.tocar('#guardar-pre')
-    c.esperar("!document.getElementById('hoja-pre').open", 'el guardado')
-    prueba('Guarda en céntimos y lo vacío no cuenta', ajuste('presupuesto') == {'total': 100000, 'categorias': {'comida': 30000, 'ocio': 5000}}, ajuste('presupuesto'))
-    gastar('g1', 'ocio', 3999)
-    prueba('Al 79 % no avisa', aviso() == '')
-    gastar('g2', 'ocio', 1)
-    prueba('Al 80 % avisa', 'Ocio: 80 % gastado' in aviso(), aviso())
-    prueba('En Presupuesto el aviso queda encima del título, sin taparlo', c.js("document.getElementById('aviso-presupuesto').getBoundingClientRect().bottom <= document.querySelector('#presupuesto .volver').getBoundingClientRect().top"))
-    c.js("document.querySelector('nav [data-ir=inicio]').click()")
-    c.esperar("!document.getElementById('inicio').hidden", 'Inicio')
-    c.tocar('#aviso-presupuesto button')
-    time.sleep(.2)
-    c.app(base)
-    prueba('Con «Vale» no se repite al abrir', aviso() == '' and ajuste('presupuesto-visto')['niveles'] == {'ocio': 80}, [aviso(), ajuste('presupuesto-visto')])
-    gastar('g3', 'ocio', 1000)
-    prueba('Al 100 % avisa otra vez', 'Ocio: agotado' in aviso(), aviso())
-    gastar('g4', 'ocio', 250)
-    gastar('g5', 'casa', 80000)
-    prueba('Por encima, dice cuánto, y también el total', 'Ocio: exceso de 2,50 €' in aviso() and 'Total: 85 % gastado' in aviso(), aviso())
-    c.captura('49-inicio-aviso-presupuesto')
-    c.tocar('[data-ir=presupuesto]')
-    time.sleep(.3)
-    c.captura('50-presupuesto')
-    medir(c, 'Presupuesto', '.pantalla:not([hidden])')
-    prueba('Lo que queda', c.js("document.getElementById('queda').textContent") == '147,50\u00a0€')
-    gastar('g6', 'casa', 20000)
-    c.captura('51-presupuesto-superado')
-    prueba('Superado en rojo', c.js("document.getElementById('queda').classList.contains('exceso')") and c.js("document.getElementById('rotulo-queda').textContent") == 'Te has pasado en')
-    c.js("document.querySelector('[data-ir=historial]').click()")
-    c.esperar("document.getElementById('aviso-presupuesto')?.offsetParent !== null", 'el aviso')
-    c.js("document.body.style.minHeight = '3000px'; scrollTo(0, 900)")
-    prueba('El aviso se ve con la lista desplazada', c.js("document.getElementById('aviso-presupuesto').getBoundingClientRect().top") >= 0)
-    c.captura('52-aviso-desplazado')
-    c.js("document.body.style.minHeight = ''; document.querySelector('nav [data-ir=inicio]').click()")
-    c.js("document.getElementById('aviso-copia')?.remove()")
-    c.cdp('Emulation.setSafeAreaInsetsOverride', insets={'top': 59, 'bottom': 34})
-    c.js("document.querySelector('#inicio [data-ir=presupuesto]').click()")
-    time.sleep(.2)
-    arriba = c.js("[document.getElementById('aviso-presupuesto').getBoundingClientRect().top, document.querySelector('#presupuesto .volver').getBoundingClientRect().top]")
-    c.captura('54-presupuesto-zona-segura')
-    prueba('Con zona segura, ni el aviso ni «Inicio» quedan bajo la hora', arriba[0] >= 59 and arriba[1] > arriba[0], arriba)
-    c.js("document.querySelector('nav [data-ir=inicio]').click()")
-    time.sleep(.2)
-    c.captura('55-inicio-zona-segura')
-    c.cdp('Emulation.setSafeAreaInsetsOverride', insets={})
-    c.tocar('#aviso-presupuesto button')
-    time.sleep(.2)
-    gastar('g7', 'comida', 24000)
-    prueba('Solo avisa de lo nuevo', 'Comida: 80 %' in aviso() and 'Ocio' not in aviso(), aviso())
-    c.tocar('[data-ir=presupuesto]')
-    c.tocar('#cambiar-presupuesto')
-    poner('ocio', '200')
-    c.tocar('#guardar-pre')
-    c.esperar("!document.getElementById('hoja-pre').open", 'el guardado')
-    prueba('Cambiar un límite no repite los avisos de los demás', 'Total' not in aviso() and ajuste('presupuesto-visto')['niveles'] == {'total': 100}, ajuste('presupuesto-visto'))
-    c.js("document.querySelector('nav [data-ir=inicio]').click()")
-    c.tocar('#aviso-presupuesto button')
-    time.sleep(.2)
-    gastar('g8', 'ocio', 12000)
-    prueba('Con el límite nuevo, vuelve a avisar', 'Ocio: 86 %' in aviso(), aviso())
-    c.tocar('[data-ir=presupuesto]')
-    c.js("window.put = IDBObjectStore.prototype.put; IDBObjectStore.prototype.put = function (v) { if (v.clave === 'presupuesto-visto') throw new DOMException('x', 'QuotaExceededError'); return window.put.apply(this, arguments); }")
-    c.tocar('#cambiar-presupuesto')
-    poner('total', '5')
-    c.tocar('#guardar-pre')
-    c.esperar("document.getElementById('error-pre').textContent.includes('espacio')", 'el error')
-    c.js('IDBObjectStore.prototype.put = window.put')
-    prueba('Si no se guarda, avisa y no cambia', ajuste('presupuesto')['total'] == 100000)
-    c.tocar('#cancelar-pre')
-    t = c.js("Promise.all([import('./js/copia.js'), import('./js/datos.js')]).then(async ([a, d]) => JSON.stringify(a.hacerCopia(await d.cargar(), '2027-01-15')))")
-    leida = lambda x: c.js(f"import('./js/copia.js').then((m) => m.leerCopia({json.dumps(json.dumps(x))}).ajustes.map((a) => a.clave)).catch((e) => e.message)")
-    d = json.loads(t)
-    prueba('La copia lleva el presupuesto, sin los avisos vistos', 'presupuesto' in leida(d) and 'presupuesto-visto' not in leida(d), leida(d))
-    for a in d['ajustes']:
-        if a['clave'] == 'presupuesto':
-            a['valor']['categorias']['ocio'] = -5
-    prueba('Rechaza un presupuesto imposible', leida(d) == 'El presupuesto de la copia no es válido.', leida(d))
-    c.js("import('./js/datos.js').then((m) => m.borrarCategoria('ocio', 'casa'))")
-    prueba('Borrar una categoría quita su presupuesto', ajuste('presupuesto')['categorias'] == {'comida': 30000})
-    c.cdp('Page.removeScriptToEvaluateOnNewDocument', identifier=f)
-    fijar_fecha(c, '2027-02-01T09:00:00')
-    c.app(base)
-    prueba('Mes nuevo: empieza de cero y sin avisos', aviso() == '' and 'Quedan 1.000,00' in c.js("document.getElementById('resumen-presupuesto').textContent"))
 
 
 def parte_cobros(c, base, srv):
@@ -1492,7 +1387,7 @@ def parte_resistencia(c, base, srv):
 
 
 # Las de rendimiento van solas, para que las demás no alteren los tiempos.
-PARTES = {'migracion1': parte_migracion1, 'migracion2': parte_migracion2, 'migracion3': parte_migracion3, 'suscripciones': parte_suscripciones, 'cobros': parte_cobros, 'analisis': parte_analisis, 'presupuesto': parte_presupuesto, 'estrecho': parte_estrecho, 'calendario': parte_calendario, 'cat_incierta': parte_categoria_incierta, 'movimientos': parte_movimientos, 'categorias': parte_categorias, 'copias': parte_copias, 'incierto': parte_incierto, 'bloqueos': parte_bloqueos, 'resistencia': parte_resistencia, 'uso': parte_uso, 'diseno': parte_diseno, 'sinconexion': parte_sinconexion, 'rendimiento': parte_rendimiento}
+PARTES = {'migracion1': parte_migracion1, 'migracion2': parte_migracion2, 'migracion3': parte_migracion3, 'migracion4': parte_migracion4, 'suscripciones': parte_suscripciones, 'cobros': parte_cobros, 'analisis': parte_analisis, 'estrecho': parte_estrecho, 'calendario': parte_calendario, 'cat_incierta': parte_categoria_incierta, 'movimientos': parte_movimientos, 'categorias': parte_categorias, 'copias': parte_copias, 'incierto': parte_incierto, 'bloqueos': parte_bloqueos, 'resistencia': parte_resistencia, 'uso': parte_uso, 'diseno': parte_diseno, 'sinconexion': parte_sinconexion, 'rendimiento': parte_rendimiento}
 
 
 def ejecutar_parte(nombre):

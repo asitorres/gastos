@@ -152,15 +152,11 @@ dd { color: var(--gris); text-align: right; }
 .servicio .insignia { width: 44px; height: 44px; font-size: 20px; }
 .servicio small { color: var(--gris); font-size: 12px; }
 
-/* Análisis y presupuesto */
+/* Análisis */
 .segmentos.cuatro { grid-template-columns: repeat(4, 1fr); }
-.exceso { color: var(--exceso) !important; }
-.cerca { color: var(--acento) !important; }
 .progreso { height: 8px; margin: 6px 0; border-radius: 4px; background: var(--panel-2); overflow: hidden; }
 .progreso i { display: block; height: 100%; border-radius: 4px; background: var(--texto); }
 .progreso.ingreso i { background: var(--ingreso); }
-.progreso.cerca i { background: var(--acento); }
-.progreso.exceso i { background: var(--exceso); }
 .medidas { list-style: none; padding: 0; margin: 8px 0; }
 .medida { padding: 10px 0; }
 .linea-medida { display: flex; align-items: center; gap: 12px; min-height: 28px; margin-top: 6px; }
@@ -184,16 +180,6 @@ dd { color: var(--gris); text-align: right; }
 .leyenda { display: flex; gap: 20px; margin-top: 10px; color: var(--gris); font-size: 15px; }
 .leyenda span::before { content: ''; display: inline-block; width: 10px; height: 10px; margin-right: 8px; border-radius: 2px; background: var(--texto); }
 .leyenda .ingreso::before { background: var(--ingreso); }
-.fila .valor { margin-left: auto; }
-.campo:has(input:placeholder-shown) > span { visibility: hidden; }
-#suma-pre { padding-top: 8px; }
-/* El aviso de presupuesto se queda a la vista aunque la lista esté desplazada. En Presupuesto no hace falta. */
-#avisos:has(#aviso-presupuesto) { display: contents; }
-#avisos:has(#aviso-presupuesto) .aviso:first-child { margin-top: calc(8px + env(safe-area-inset-top)); }
-#aviso-presupuesto { box-shadow: 0 -8px 0 var(--fondo); position: sticky; top: calc(8px + env(safe-area-inset-top)); z-index: 2; }
-[data-pantalla=presupuesto] #aviso-presupuesto { position: static; }
-.cuerpo h3 { padding-top: 20px; font-size: 17px; }
-#presupuesto-total { margin-top: 12px; }
 
 /* Calendario */
 .semana, .rejilla-mes { display: grid; grid-template-columns: repeat(7, 1fr); }
