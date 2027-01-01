@@ -1,3 +1,5 @@
+import { servicio } from './servicios.js';
+
 // Iconos propios, dibujados con trazos en una caja de 24x24.
 const TRAZOS = {
   cesta: 'M3.5 10h17l-1.8 9.2H5.3zM8 10l3-6M16 10l-3-6M9.5 13.5v2.5M14.5 13.5v2.5',
@@ -25,6 +27,8 @@ const TRAZOS = {
   hucha: 'M4 12a7 5.500 0 0 1 7-5.500h3l3-2v3.300c1 .8 1.700 1.700 2 2.700h1.500v4H19c-.5 1-1.200 1.700-2 2.300v2.700h-3V18h-3v1.500H8v-2.300C5.500 16.200 4 14.300 4 12zM15.500 11h.01',
   volver: 'M14.500 5.500L8 12l6.500 6.500',
   seguir: 'M9.500 5.500L16 12l-6.500 6.500',
+  calendario: 'M4.500 6.500h15v13h-15zM4.500 10.500h15M8.500 4v4M15.500 4v4',
+  repetir: 'M5 11V9.500a3 3 0 0 1 3-3h10M15.500 3.500l3 3-3 3M19 13v1.500a3 3 0 0 1-3 3H6M8.500 20.500l-3-3 3-3',
   lista: 'M4 7h.01M4 12h.01M4 17h.01M8.500 7H20M8.500 12H20M8.500 17H20',
   inicio: 'M3.500 17h17M7 17v-4M12 17V6M17 17v-7',
   mas: 'M12 5v14M5 12h14',
@@ -32,13 +36,34 @@ const TRAZOS = {
 };
 
 // Los que se pueden elegir para una categoría.
-export const ELEGIBLES = Object.keys(TRAZOS).filter((n) => !['inicio', 'mas', 'ajustes', 'volver', 'seguir', 'lista'].includes(n));
+export const ELEGIBLES = Object.keys(TRAZOS).filter((n) => !['inicio', 'mas', 'ajustes', 'volver', 'seguir', 'lista', 'calendario'].includes(n));
+
+// Para suscripciones que no están en el catálogo. Todos dan al menos 4,5:1 con letra blanca.
+export const COLORES = ['#4A6FD6', '#8055D6', '#B8468F', '#0F7C8A', '#A35A12', '#66666E'];
 
 const NS = 'http://www.w3.org/2000/svg';
 
 export function svg(nombre, atributos = {}) {
   const e = document.createElementNS(NS, nombre);
   for (const [k, v] of Object.entries(atributos)) e.setAttribute(k, v);
+  return e;
+}
+
+// Círculo con el logo del servicio. Sin logo, la inicial sobre un color.
+export function insignia({ servicio: id, color, nombre }) {
+  const s = servicio(id);
+  const e = document.createElement('span');
+  e.className = 'insignia';
+  e.setAttribute('aria-hidden', 'true');
+  e.style.backgroundColor = s?.fondo ?? (COLORES.includes(color) ? color : COLORES[0]);
+  e.style.color = s?.tinta ?? '#fff';
+  if (s?.logo) {
+    const g = svg('svg', { viewBox: '0 0 24 24' });
+    g.append(svg('use', { href: `iconos/servicios.svg#${s.id}` }));
+    e.append(g);
+  } else {
+    e.textContent = (s?.nombre ?? nombre ?? '?').trim().charAt(0).toUpperCase();
+  }
   return e;
 }
 

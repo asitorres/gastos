@@ -1,5 +1,5 @@
 // Categorías propias: crear, cambiar nombre e icono, y borrar pasando sus movimientos a otra.
-import { cambio, estado, recargar } from './estado.js';
+import { anotarCambio, cambio, estado, recargar } from './estado.js';
 import { $, avisarError, crear, hayDeshacerPendiente, hecho, plural, preguntar, quitarHecho } from './ui.js';
 import { borrarCategoria, guardarCategoria } from './datos.js';
 import { ELEGIBLES, icono } from './iconos.js';
@@ -77,6 +77,7 @@ async function guardar(e) {
   ocupado(true);
   try {
     await guardarCategoria(categoria);
+    anotarCambio();
     estado.categorias.set(categoria.id, categoria);
     $('hoja-cat').close();
     cambio();
@@ -95,6 +96,8 @@ async function guardar(e) {
 async function borrar() {
   const c = actual;
   const suyos = estado.movimientos.filter((m) => m.categoria === c.id).length;
+  const repetidos = estado.recurrentes.filter((x) => x.categoria === c.id).length;
+  const tiene = [suyos && plural(suyos, 'movimiento', 'movimientos'), repetidos && plural(repetidos, 'cobro que se repite', 'cobros que se repiten')].filter(Boolean).join(' y ');
   const otras = [...estado.categorias.values()].filter((x) => x.tipo === c.tipo && x.id !== c.id);
   const elegir = crear('select');
   elegir.setAttribute('aria-label', 'Categoría de destino');
@@ -107,10 +110,10 @@ async function borrar() {
   }));
 
   let destino = otras[0].id;
-  if (suyos) {
+  if (tiene) {
     const pregunta = preguntar({
       titulo: `Borrar «${c.nombre}»`,
-      texto: `Tiene ${plural(suyos, 'movimiento', 'movimientos')}. ¿A qué categoría ${suyos === 1 ? 'pasa' : 'pasan'}?`,
+      texto: `Tiene ${tiene}. ¿A qué categoría ${suyos + repetidos === 1 ? 'pasa' : 'pasan'}?`,
       contenido: elegir,
       botones: [{ texto: 'Pasar y borrar', valor: 'si', principal: true }],
     });
@@ -129,8 +132,7 @@ async function borrar() {
   try {
     await borrarCategoria(c.id, destino);
     $('hoja-cat').close();
-    await recargar();
-    hecho('Categoría borrada');
+    await recargar('Categoría borrada');
   } catch (fallo) {
     console.error(fallo);
     $('hoja-cat').close();

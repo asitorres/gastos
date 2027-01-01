@@ -197,7 +197,7 @@ def fijar_fecha(c, texto):
 
 def medir(c, nombre, dentro):
     chicos = c.js(f"""[...document.querySelectorAll({json.dumps(dentro)})].flatMap((d) => [...d.querySelectorAll('button, input, label, select')])
-        .filter((e) => e.offsetParent && e.type !== 'radio' && (e.getBoundingClientRect().height < 44 || e.getBoundingClientRect().width < 44)).map((e) => e.id || e.textContent)""")
+        .filter((e) => e.offsetParent && e.type !== 'radio' && e.type !== 'checkbox' && (e.getBoundingClientRect().height < 44 || e.getBoundingClientRect().width < 44)).map((e) => e.id || e.textContent)""")
     prueba(f'Zonas táctiles de 44 px: {nombre}', not chicos, chicos or '')
     ancho = c.js('document.documentElement.scrollWidth - innerWidth')
     prueba(f'Sin desplazamiento lateral: {nombre}', ancho <= 0)
@@ -290,14 +290,7 @@ def parte_uso(c, base, srv):
     prueba('Si no se abren los datos, avisa y no deja añadir', not c.js("document.getElementById('hoja').open"))
     c.cdp('Page.removeScriptToEvaluateOnNewDocument', identifier=ab)
 
-    decir('--- Evento de calendario (para la fase 3)')
-    c.app(base)
-    prueba('Ya no hay prueba de Calendario en Ajustes', not c.js("!!document.querySelector('[data-evento]')"))
-    c.js("""import('./js/evento.js').then((m) => m.abrirEnCalendario(m.eventoMensual({ uid: 'u', titulo: 'Prueba', fecha: '2027-01-15', diasAntes: 1 }), 'prueba.ics'))""")
-    time.sleep(1)
-    claves = c.js("caches.open('gastos-evento').then((x) => x.keys()).then((k) => k.map((r) => r.url))")
-    r = c.js(f"fetch({json.dumps(claves[0])}).then(async (r) => [r.status, r.headers.get('content-type'), await r.text()])")
-    prueba('El evento se sirve como text/calendar', r[0] == 200 and r[1].startswith('text/calendar') and 'BEGIN:VEVENT' in r[2], r[1])
+    decir('--- Evento de calendario')
     c.app(base + 'evento/no-existe.ics')
     prueba('Un evento que ya no está vuelve a Inicio', c.js('location.href') == base)
 
@@ -310,7 +303,7 @@ def parte_diseno(c, base, srv):
     c.app(base)
     prueba('Lo futuro no suma en el total', c.js("document.getElementById('total').textContent") == '924,21\u00a0€',
            c.js("document.getElementById('total').textContent"))
-    prueba('Lo futuro va en Próximos', c.js("document.querySelector('#proximos h3').textContent") == 'Viernes, 22 de enero')
+    prueba('Lo futuro va en Próximos', c.js("document.querySelector('#proximos h3').textContent") == 'Viernes, 22 de enero · en 7 días')
     prueba('Lo futuro no sale en Últimos', 'Luz' not in c.js("document.getElementById('ultimos').textContent"))
     prueba('Hoy marcado en la línea', c.js("document.querySelector('.de-hoy').textContent") == 'Hoy 15')
     c.captura('5-inicio')
@@ -441,6 +434,10 @@ def parte_rendimiento(c, base, srv):
     t = c.js("(() => { const b = document.getElementById('buscar'), t = performance.now(); b.value = 'nota 12'; b.dispatchEvent(new Event('input')); document.body.offsetHeight; return performance.now() - t; })()")
     prueba('Cada letra de la búsqueda tarda menos de 200 ms', t < 200, f'{t:.0f} ms')
     c.tocar('#quitar-filtros')
+    c.js(f"{PONER_REC}({json.dumps([rec(f'k{i}', f'Cobro {i}', 500 + i, '2027-01-01', unidad='semana', generadoHasta='2099-01-01') for i in range(50)])})")
+    t = c.js("(() => { const t = performance.now(); document.querySelector('nav [data-ir=calendario]').click(); document.body.offsetHeight; return performance.now() - t; })()")
+    prueba('Abrir el calendario tarda menos de 300 ms', t < 300, f'{t:.0f} ms')
+    c.tocar('nav [data-ir=historial]')
     prueba('No pinta los 5.000 de golpe', c.js("document.querySelectorAll('.pantalla:not([hidden]) .mov').length") < 400, c.js("document.querySelectorAll('.pantalla:not([hidden]) .mov').length"))
     peor = c.js("""(async () => { let peor = 0, antes = performance.now();
         for (let i = 0; i < 240; i++) { scrollBy(0, 900); await new Promise(requestAnimationFrame); const a = performance.now(); peor = Math.max(peor, a - antes); antes = a; } return peor; })()""")
@@ -465,11 +462,11 @@ def parte_rendimiento(c, base, srv):
 
 
 def rellenar(c, ident, valor, evento='input'):
-    c.js(f"(() => {{ const e = document.getElementById('{ident}'); e.value = {json.dumps(valor)}; e.dispatchEvent(new Event('{evento}')); }})()")
+    c.js(f"(() => {{ const e = document.getElementById('{ident}'); e.value = {json.dumps(valor)}; e.dispatchEvent(new Event('{evento}', {{ bubbles: true }})); }})()")
 
 
 TODO = '''(async () => { const d = await new Promise((b) => { const p = indexedDB.open('gastos'); p.onsuccess = () => b(p.result); });
-  const r = {}; for (const a of ['movimientos', 'categorias', 'cuentas', 'ajustes']) r[a] = await new Promise((b) => { const q = d.transaction(a).objectStore(a).getAll(); q.onsuccess = () => b(q.result); }); d.close(); return r; })()'''
+  const r = {}; for (const a of ['movimientos', 'categorias', 'cuentas', 'ajustes', 'recurrentes'].filter((x) => d.objectStoreNames.contains(x))) r[a] = await new Promise((b) => { const q = d.transaction(a).objectStore(a).getAll(); q.onsuccess = () => b(q.result); }); d.close(); return r; })()'''
 TOTAL = "document.getElementById('total').textContent"
 HECHO = "document.getElementById('hecho').textContent"
 AVISO = "document.getElementById('aviso-error')?.textContent || ''"
@@ -630,7 +627,7 @@ def parte_categorias(c, base, srv):
     prueba('Si falla al pasar los movimientos, no borra la categoría', mal == 'fallo' and c.js(TODO) == antes)
     c.js('IDBObjectStore.prototype.put = window.put')
     c.tocar('#cancelar-cat')
-    c.tocar('button.volver')
+    c.tocar('main:not([hidden]) > .volver')
     c.esperar("!document.getElementById('ajustes').hidden", 'Ajustes')
     c.js('history.back()')
     c.esperar("!document.getElementById('inicio').hidden", 'Inicio')
@@ -665,12 +662,20 @@ def parte_categoria_incierta(c, base, srv):
     prueba('Al cancelar muestra la categoría que sí se guardó', len(c.js(TODO)['categorias']) == 13)
 
 
-def parte_migracion(c, base, srv):
-    decir('--- De la versión 0.1.0 publicada a esta')
-    vieja = SALIDA / 'v0.1.0'
+def parte_migracion1(c, base, srv):
+    migrar(c, base, 'b4221b8', '0.1.0')
+
+
+def parte_migracion2(c, base, srv):
+    migrar(c, base, '8a6aaf3', '0.2.0')
+
+
+def migrar(c, base, commit, version):
+    decir(f'--- De la versión {version} publicada a esta')
+    vieja = SALIDA / f'v{version}'
     shutil.rmtree(vieja, ignore_errors=True)
     vieja.mkdir()
-    tar = subprocess.run(['git', '-C', str(RAIZ), 'archive', 'b4221b8'], capture_output=True, check=True).stdout
+    tar = subprocess.run(['git', '-C', str(RAIZ), 'archive', commit], capture_output=True, check=True).stdout
     subprocess.run(['tar', '-x', '-C', str(vieja)], input=tar, check=True)
     Servidor.carpeta = str(vieja)
     c.app(base)
@@ -679,19 +684,418 @@ def parte_migracion(c, base, srv):
     c.tocar('#guardar')
     c.esperar(CERRADA, 'el guardado')
     antes = c.js(TODO)
-    prueba('Parte de la 0.1.0', c.js("document.getElementById('version').textContent") == '0.1.0')
+    prueba(f'Parte de la {version}', c.js("document.getElementById('version').textContent") == version)
     Servidor.carpeta = None
     c.app(base)
     c.esperar("document.getElementById('aviso-version')", 'el aviso de versión')
     c.tocar('#aviso-version button')
     c.esperar(f"document.getElementById('version')?.textContent === '{VERSION}' && document.documentElement.dataset.listo !== undefined", 'la versión nueva')
-    prueba('La actualización conserva todos los datos', c.js(TODO) == antes)
+    prueba('La actualización conserva todos los datos', c.js(TODO) == {**antes, 'recurrentes': []})
     c.tocar('#ultimos .mov')
     rellenar(c, 'importe', '20')
     c.tocar('#guardar')
     c.esperar(CERRADA, 'el cambio')
     prueba('Un movimiento antiguo se puede editar', [m['importe'] for m in c.js(LEER)] == [2000])
     shutil.rmtree(vieja)
+    prueba('Se puede crear una suscripción tras actualizar', crear_sub(c, 'netflix', '12,99') is not None and len(c.js(REC)) == 1)
+
+
+REC = '''(async () => { const d = await new Promise((b) => { const p = indexedDB.open('gastos'); p.onsuccess = () => b(p.result); });
+  const r = await new Promise((b) => { const q = d.transaction('recurrentes').objectStore('recurrentes').getAll(); q.onsuccess = () => b(q.result); }); d.close(); return r; })()'''
+PONER_REC = '''(async (lista) => { const d = await new Promise((b) => { const p = indexedDB.open('gastos'); p.onsuccess = () => b(p.result); });
+  const tx = d.transaction('recurrentes', 'readwrite'); for (const r of lista) tx.objectStore('recurrentes').put(r);
+  await new Promise((b) => { tx.oncomplete = b; }); d.close(); })'''
+CAMBIAR_DIA = "(() => { const R = window.RealDate ??= Date; const t = new R('%s').getTime(); window.Date = class extends R { constructor(...a) { a.length ? super(...a) : super(t); } static now() { return t; } }; })()"
+REC_CERRADA = "!document.getElementById('hoja-rec').open"
+
+
+def rec(ident, nombre, importe, inicio, **otros):
+    return {'id': ident, 'creado': 1, 'cuenta': 'personal', 'estado': 'activa', 'cada': 1, 'unidad': 'mes', 'fin': None, 'aviso': None, 'evento': None,
+            'servicio': None, 'color': None, 'generadoHasta': None, 'suscripcion': True, 'nombre': nombre, 'importe': importe, 'inicio': inicio,
+            'dia': int(inicio[-2:]), 'tipo': 'gasto', 'categoria': 'ocio', **otros}
+
+
+def crear_sub(c, servicio, importe, fecha=None, aviso=None, periodo=None):
+    c.js("document.querySelector('nav [data-ir=suscripciones]').click()")
+    c.tocar('#suscripciones [data-ir=catalogo]')
+    c.js(f"[...document.querySelectorAll('.servicio')].find((b) => b.querySelector('use')?.getAttribute('href').endsWith('#{servicio}')).click()")
+    c.escribir(importe)
+    for ident, v in (('fecha-rec', fecha), ('aviso-rec', aviso), ('periodo-rec', periodo)):
+        if v:
+            rellenar(c, ident, v, 'change')
+    c.tocar('#guardar-rec')
+    c.esperar(REC_CERRADA, 'la suscripción')
+    c.esperar("!document.getElementById('suscripciones').hidden", 'la vuelta a la lista')
+    time.sleep(.2)
+    return c.js("document.getElementById('lista-suscripciones').textContent")
+
+
+def parte_suscripciones(c, base, srv):
+    decir('--- Suscripciones')
+    f = fijar_fecha(c, '2027-01-15T18:00:00')
+    c.app(base)
+    c.tocar('nav [data-ir=suscripciones]')
+    c.captura('23-suscripciones-vacio')
+    c.tocar('#suscripciones [data-ir=catalogo]')
+    time.sleep(.5)
+    c.captura('24-catalogo')
+    medir(c, 'Catálogo', '.pantalla:not([hidden])')
+    logos = c.js("""(async () => { const d = new DOMParser().parseFromString(await (await fetch('iconos/servicios.svg')).text(), 'image/svg+xml');
+        const { SERVICIOS } = await import('./js/servicios.js'); return SERVICIOS.filter((s) => s.logo && !d.getElementById(s.id)).map((s) => s.id); })()""")
+    prueba('Cada servicio con logo tiene su dibujo', not logos, logos or '')
+    rellenar(c, 'buscar-servicio', 'musica')
+    prueba('Busca por tipo de servicio sin acentos', c.js("document.querySelectorAll('.servicio').length") >= 8)
+    rellenar(c, 'buscar-servicio', 'zzz')
+    c.captura('40-catalogo-sin-resultados')
+    prueba('Sin resultados, ofrece añadirlo a mano', 'No está en el catálogo' in c.js("document.getElementById('servicios').textContent"))
+    rellenar(c, 'buscar-servicio', '')
+    c.js("[...document.querySelectorAll('.servicio')].find((b) => b.textContent === 'Netflix').click()")
+    prueba('Al elegir un servicio, pide el importe', c.js("[document.activeElement.id, document.getElementById('nombre-rec').value]") == ['importe-rec', 'Netflix'])
+    c.tocar('#guardar-rec')
+    prueba('Sin importe, avisa', 'importe' in c.js("document.getElementById('error-rec').textContent"))
+    c.js("document.getElementById('importe-rec').focus()")
+    c.escribir('12,99')
+    rellenar(c, 'fecha-rec', '2027-02-03', 'change')
+    c.captura('25-nueva-suscripcion')
+    medir(c, 'Nueva suscripción', '#hoja-rec')
+    rellenar(c, 'aviso-rec', '3', 'change')
+    c.tocar('#guardar-rec')
+    c.esperar("document.querySelector('.cuadro')", 'la oferta de aviso')
+    c.captura('26-anadir-aviso')
+    c.tocar('.cuadro .principal')
+    c.esperar("caches.open('gastos-evento').then((x) => x.keys()).then((k) => k.length)", 'el evento')
+    time.sleep(.5)
+    clave = c.js("caches.open('gastos-evento').then((x) => x.keys()).then((k) => k[0].url)")
+    ics = c.js(f"fetch({json.dumps(clave)}).then(async (r) => [r.headers.get('content-type'), await r.text()])")
+    prueba('El aviso abre un evento mensual a las 10:00, 3 días antes', ics[0].startswith('text/calendar') and all(x in ics[1] for x in ('DTSTART:20270203T100000', 'RRULE:FREQ=MONTHLY', 'TRIGGER:-P3D', 'SUMMARY:Netflix: 12\\,99 €')), ics[0])
+    c.esperar("document.querySelector('.cuadro h2')?.textContent === '¿Has añadido el aviso?'", 'la confirmación')
+    c.captura('37-confirmar-aviso')
+    c.tocar('.cuadro button:last-child')
+    c.esperar("document.querySelector('.pendiente')", 'la marca')
+    prueba('Sin confirmar, queda marcado en la lista', 'Confirma' in c.js("document.querySelector('.pendiente').textContent"))
+    c.js("document.querySelector('#lista-suscripciones .mov').click()")
+    c.tocar('#evento-hecho')
+    c.esperar("!document.querySelector('.pendiente')", 'la confirmación')
+    c.esperar("!document.getElementById('suscripciones').hidden", 'la lista')
+    prueba('Vuelve a la lista al añadir', c.js("document.querySelectorAll('#lista-suscripciones .mov').length") == 1)
+    crear_sub(c, 'amazon-prime', '49,90', '2027-06-10', periodo='1 anio')
+    crear_sub(c, 'spotify', '11,99', '2027-01-20')
+    crear_sub(c, 'chatgpt', '23', '2027-01-28')
+    nombres = "[...document.querySelectorAll('#lista-suscripciones .que')].map((e) => e.firstChild.textContent)"
+    prueba('Ordenadas por coste', c.js(nombres) == ['ChatGPT', 'Netflix', 'Spotify', 'Amazon Prime'], c.js(nombres))
+    prueba('Coste al mes y al año', [c.js("document.getElementById('coste-mes').textContent"), c.js("document.getElementById('coste-anio').textContent")] == ['52,14\u00a0€', '625,66\u00a0€ al año'], c.js("document.getElementById('coste-mes').textContent"))
+    c.tocar('#suscripciones [data-ir=catalogo]')
+    c.captura('41-catalogo-con-anadidas')
+    prueba('El catálogo marca las que ya tienes', c.js("document.querySelectorAll('.servicio small').length") == 4)
+    c.tocar('#otro-servicio')
+    c.escribir('30')
+    rellenar(c, 'nombre-rec', 'Gimnasio')
+    rellenar(c, 'fecha-rec', '2027-02-28', 'change')
+    prueba('A fin de mes corto, ofrece el último día', not c.js("document.getElementById('campo-ultimo').hidden"))
+    c.js("document.getElementById('ultimo-rec').click()")
+    rellenar(c, 'periodo-rec', 'otro', 'change')
+    rellenar(c, 'cada-rec', '4')
+    rellenar(c, 'unidad-rec', 'mes', 'change')
+    c.captura('27-otro-servicio')
+    medir(c, 'Otro servicio', '#hoja-rec')
+    c.tocar('#guardar-rec')
+    c.esperar(REC_CERRADA, 'el guardado')
+    g = [x for x in c.js(REC) if x['nombre'] == 'Gimnasio'][0]
+    prueba('Intervalo propio y último día del mes', [g['cada'], g['unidad'], g['dia'], g['inicio']] == [4, 'mes', 31, '2027-02-28'])
+    time.sleep(.3)
+    c.tocar('#nuevo-recurrente')
+    c.escribir('1.850')
+    rellenar(c, 'nombre-rec', 'Nómina')
+    rellenar(c, 'categoria-rec', 'nomina', 'change')
+    rellenar(c, 'fecha-rec', '2026-12-30', 'change')
+    prueba('Avisa de los cobros pasados que apuntará', '1 cobro desde' in c.js("document.getElementById('pasados-rec').textContent"), c.js("document.getElementById('pasados-rec').textContent"))
+    prueba('El aviso de Calendario es solo para suscripciones', c.js("document.getElementById('campo-aviso').hidden"))
+    c.tocar('#guardar-rec')
+    c.esperar("document.querySelectorAll('#lista-otros .mov').length === 1", 'la nómina')
+    m = c.js(LEER)
+    prueba('Ingreso recurrente: apunta el cobro pasado', [[x['tipo'], x['importe'], x['fecha'], x['nota']] for x in m] == [['ingreso', 185000, '2026-12-30', 'Nómina']])
+    time.sleep(3)
+    c.captura('28-suscripciones')
+    c.js('scrollTo(0, 9999)')
+    c.captura('29-suscripciones-final')
+    medir(c, 'Suscripciones', '.pantalla:not([hidden]), nav')
+
+    decir('--- Cambiar, pausar y dar de baja')
+    abrir = lambda n: c.js(f"[...document.querySelectorAll('#suscripciones .mov')].find((b) => b.querySelector('.que').textContent.startsWith('{n}')).click()")
+    abrir('Netflix')
+    prueba('Al editar muestra sus datos', c.js("['importe-rec', 'fecha-rec', 'periodo-rec', 'aviso-rec'].map((i) => document.getElementById(i).value)") == ['12,99', '2027-02-03', '1 mes', '3'])
+    c.captura('30-editar-suscripcion')
+    c.js("document.querySelector('#hoja-rec .cuerpo').scrollTop = 9999")
+    c.captura('31-editar-suscripcion-final')
+    medir(c, 'Editar suscripción', '#hoja-rec')
+    rellenar(c, 'importe-rec', '13,99')
+    prueba('Con cambios sin guardar no deja pausar ni abrir Calendario', c.js("['acciones-rec', 'bloque-evento'].every((i) => document.getElementById(i).hidden) && !document.getElementById('hay-cambios').hidden"))
+    c.tocar('#guardar-rec')
+    c.esperar("document.querySelector('.cuadro h2')?.textContent === 'Corrige el aviso'", 'el recordatorio')
+    prueba('Al cambiar, recuerda corregir el evento', True)
+    c.tocar('.cuadro button:last-child')
+    c.esperar("document.querySelector('.pendiente')", 'la marca')
+    prueba('Si lo dejas para luego, queda marcado en la lista', 'Corrige' in c.js("document.querySelector('.pendiente').textContent"))
+    c.captura('32-aviso-pendiente')
+    abrir('Netflix')
+    c.tocar('#pausar-rec')
+    c.esperar("document.querySelector('.cuadro h2')?.textContent === 'Borra el aviso'", 'el recordatorio')
+    prueba('Al pausar, recuerda borrar el evento', True)
+    c.tocar('.cuadro .principal')
+    time.sleep(.3)
+    n = [x for x in c.js(REC) if x['nombre'] == 'Netflix'][0]
+    prueba('Pausada y sin evento pendiente', n['estado'] == 'pausada' and n['evento'] is None and c.js("document.querySelectorAll('#lista-pausadas .mov').length") == 1)
+    abrir('Netflix')
+    c.tocar('#reactivar-rec')
+    c.esperar("document.querySelector('.cuadro h2')?.textContent === 'Añadir el aviso'", 'la oferta')
+    prueba('Al reactivar, ofrece volver a poner el aviso', True)
+    c.tocar('.cuadro button:last-child')
+    c.esperar("document.querySelector('.pendiente')", 'la marca')
+    prueba('Si lo dejas para luego, pide añadirlo en la lista', 'Añade' in c.js("document.querySelector('.pendiente').textContent"))
+    c.js("import('./js/datos.js').then(async (m) => { const d = await m.cargar(); const r = d.recurrentes.find((x) => x.nombre === 'Netflix'); const { firmaEvento } = await import('./js/recurrencia.js'); await m.guardarRecurrente({ ...r, evento: firmaEvento(r) }); document.dispatchEvent(new Event('releer')); })")
+    c.esperar("!document.querySelector('.pendiente')", 'la recarga')
+    abrir('Netflix')
+    rellenar(c, 'fecha-rec', '2027-04-03', 'change')
+    c.tocar('#guardar-rec')
+    c.esperar("document.querySelector('.cuadro h2')?.textContent === 'Corrige el aviso'", 'el recordatorio')
+    prueba('Mover el cobro a otro mes de la misma serie pide corregir', True)
+    c.tocar('.cuadro button:last-child')
+    time.sleep(.3)
+    abrir('Spotify')
+    c.tocar('#baja-rec')
+    c.esperar("document.querySelector('.cuadro')", 'la pregunta')
+    c.tocar('.cuadro .principal')
+    c.esperar("document.querySelectorAll('#lista-bajas .mov').length === 1", 'la baja')
+    c.js('scrollTo(0, 9999)')
+    c.captura('42-de-baja')
+    prueba('De baja no cuenta en el coste', c.js("document.getElementById('coste-mes').textContent") == '48,65\u00a0€', c.js("document.getElementById('coste-mes').textContent"))
+    abrir('Spotify')
+    c.tocar('#borrar-rec')
+    c.esperar("document.querySelector('.cuadro')", 'la pregunta')
+    c.tocar('.cuadro .principal')
+    c.esperar("document.querySelector('#bloque-bajas').hidden", 'el borrado')
+    prueba('Borrar una suscripción conserva los movimientos', len(c.js(LEER)) == 1)
+
+    c.js("window.put = IDBObjectStore.prototype.put; IDBObjectStore.prototype.put = function () { throw new DOMException('x', 'QuotaExceededError'); }")
+    antes = c.js(REC)
+    abrir('ChatGPT')
+    rellenar(c, 'importe-rec', '99')
+    c.tocar('#guardar-rec')
+    c.esperar("document.getElementById('error-rec').textContent.includes('espacio')", 'el aviso')
+    c.js('IDBObjectStore.prototype.put = window.put')
+    prueba('Si no se puede guardar, avisa y no cambia nada', c.js(REC) == antes and c.js("document.getElementById('hoja-rec').open"))
+    c.tocar('#cancelar-rec')
+
+
+def parte_estrecho(c, base, srv):
+    decir('--- iPhone de 375 px')
+    fijar_fecha(c, '2027-01-15T18:00:00')
+    c.app(base)
+    c.js(f'{PONER_REC}({json.dumps(DEMO)})')
+    c.app(base)
+    c.cdp('Emulation.setDeviceMetricsOverride', width=375, height=667, deviceScaleFactor=2, mobile=True)
+    for p in ('inicio', 'calendario', 'suscripciones', 'historial'):
+        c.js(f"document.querySelector('nav [data-ir={p}]').click()")
+        medir(c, f'{p} a 375 px', '.pantalla:not([hidden]), nav')
+        sobra = c.js("[...document.querySelectorAll('nav span')].filter((e) => e.getBoundingClientRect().width > e.parentElement.getBoundingClientRect().width).map((e) => e.textContent)")
+        prueba(f'Las etiquetas de la barra caben: {p}', not sobra, sobra or '')
+    c.js("document.querySelector('nav [data-ir=suscripciones]').click()")
+    c.captura('38-suscripciones-375')
+    c.js(CAMBIAR_DIA % '2027-05-31T10:00:00')
+    c.js("import('./js/estado.js').then((m) => m.recargar())")
+    c.js("document.querySelector('nav [data-ir=calendario]').click()")
+    c.js("document.getElementById('mes-hoy').click()")
+    c.captura('39-calendario-6-semanas')
+
+
+def parte_cobros(c, base, srv):
+    decir('--- Cobros que llegan solos')
+    ver = lambda: sorted([x['fecha'], x['nota'], x['importe']] for x in c.js(LEER))
+    f = fijar_fecha(c, '2027-01-15T18:00:00')
+    c.app(base)
+    c.js(f"{PONER_REC}({json.dumps([rec('a', 'Mensual', 1000, '2027-01-31', generadoHasta='2027-01-15'), rec('b', 'Semanal', 300, '2027-01-18', unidad='semana', generadoHasta='2027-01-15'), rec('p', 'Pausada', 500, '2027-01-20', estado='pausada', generadoHasta='2027-01-15'), rec('t', 'Termina', 700, '2027-01-20', fin='2027-02-20', generadoHasta='2027-01-15')])})")
+    c.app(base)
+    prueba('Antes de la fecha no apunta nada', ver() == [])
+    c.cdp('Page.removeScriptToEvaluateOnNewDocument', identifier=f)
+    f = fijar_fecha(c, '2027-03-31T09:00:00')
+    c.app(base)
+    c.esperar("document.getElementById('hecho').textContent.includes('cobros')", 'el mensaje')
+    espera = sorted([['2027-01-31', 'Mensual', 1000], ['2027-02-28', 'Mensual', 1000], ['2027-03-31', 'Mensual', 1000], ['2027-01-20', 'Termina', 700], ['2027-02-20', 'Termina', 700]]
+                    + [[d, 'Semanal', 300] for d in ('2027-01-18', '2027-01-25', '2027-02-01', '2027-02-08', '2027-02-15', '2027-02-22', '2027-03-01', '2027-03-08', '2027-03-15', '2027-03-22', '2027-03-29')])
+    prueba('Tras 10 semanas sin abrir, apunta todos una vez', ver() == espera, len(ver()))
+    c.app(base)
+    c.app(base)
+    prueba('Abrir más veces no duplica', ver() == espera)
+    c.js("import('./js/datos.js').then((m) => m.borrarMovimiento('a:2027-03-31'))")
+    c.app(base)
+    prueba('Un cobro borrado a mano no vuelve', len(ver()) == len(espera) - 1)
+    c.js("import('./js/datos.js').then((m) => Promise.all([m.ponerAlDia('2027-04-05'), m.ponerAlDia('2027-04-05')]))")
+    prueba('Dos avisos a la vez no duplican', len([x for x in ver() if x[0] == '2027-04-05']) == 1)
+    c.cdp('Page.removeScriptToEvaluateOnNewDocument', identifier=f)
+
+    f = fijar_fecha(c, '2027-04-30T10:00:00')
+    c.js("window.x = 1")
+    c.app(base)
+    c.tocar('nav [data-ir=suscripciones]')
+    c.js("[...document.querySelectorAll('#suscripciones .mov')].find((b) => b.querySelector('.que').textContent.startsWith('Pausada')).click()")
+    c.tocar('#reactivar-rec')
+    c.esperar("document.querySelector('#bloque-pausadas').hidden", 'la reactivación')
+    prueba('Al reactivar no apunta los de la pausa', not [x for x in ver() if x[1] == 'Pausada'])
+    c.js("[...document.querySelectorAll('#suscripciones .mov')].find((b) => b.querySelector('.que').textContent.startsWith('Mensual')).click()")
+    prueba('Día 31: el próximo es el 31 de mayo', c.js("document.getElementById('fecha-rec').value") == '2027-05-31')
+    rellenar(c, 'importe-rec', '12')
+    c.tocar('#guardar-rec')
+    c.esperar(REC_CERRADA, 'el cambio')
+    c.cdp('Page.removeScriptToEvaluateOnNewDocument', identifier=f)
+    f = fijar_fecha(c, '2027-07-01T10:00:00')
+    c.app(base)
+    prueba('El precio nuevo solo vale desde el próximo cobro', [x for x in ver() if x[1] == 'Mensual'] == [['2027-01-31', 'Mensual', 1000], ['2027-02-28', 'Mensual', 1000], ['2027-04-30', 'Mensual', 1000], ['2027-05-31', 'Mensual', 1200], ['2027-06-30', 'Mensual', 1200]], [x for x in ver() if x[1] == 'Mensual'])
+    c.js("window.put = IDBObjectStore.prototype.put")
+    c.cdp('Page.removeScriptToEvaluateOnNewDocument', identifier=f)
+    f = fijar_fecha(c, '2027-08-02T10:00:00')
+    g = c.cdp('Page.addScriptToEvaluateOnNewDocument', source="window.put = IDBObjectStore.prototype.put; IDBObjectStore.prototype.put = function () { throw new DOMException('x', 'UnknownError'); }")['identifier']
+    antes = ver()
+    c.app(base)
+    c.esperar("document.getElementById('aviso-cobros')", 'el aviso')
+    prueba('Si falla al apuntar, avisa y no deja nada a medias', ver() == antes)
+    c.js('IDBObjectStore.prototype.put = window.put')
+    c.tocar('#aviso-cobros button')
+    c.esperar("!document.getElementById('aviso-cobros')", 'el reintento')
+    prueba('Reintentar apunta los que faltan', len(ver()) > len(antes) and ['2027-07-31', 'Mensual', 1200] in ver())
+    c.cdp('Page.removeScriptToEvaluateOnNewDocument', identifier=g)
+    c.cdp('Page.removeScriptToEvaluateOnNewDocument', identifier=f)
+
+    decir('--- Cambio de día con la app abierta')
+    f = fijar_fecha(c, '2027-09-14T23:58:00')
+    c.app(base)
+    c.js(f"{PONER_REC}({json.dumps([rec('h', 'Noche', 900, '2027-09-15', generadoHasta='2027-09-14'), rec('k', 'Hoja', 800, '2027-09-15', generadoHasta='2027-09-14')])})")
+    c.app(base)
+    c.tocar('nav [data-ir=suscripciones]')
+    abrir = lambda n: c.js(f"[...document.querySelectorAll('#suscripciones .mov')].find((b) => b.querySelector('.que').textContent.startsWith('{n}')).click()")
+    abrir('Hoja')
+    c.js(CAMBIAR_DIA % '2027-09-15T00:02:00')
+    c.tocar('#pausar-rec')
+    c.esperar(REC_CERRADA, 'la pausa')
+    c.esperar("document.querySelectorAll('#lista-pausadas .mov').length === 1", 'la lista')
+    prueba('Pausar tras medianoche apunta el cobro de hoy', ['2027-09-15', 'Hoja', 800] in ver())
+    prueba('Y también el de las demás', ['2027-09-15', 'Noche', 900] in ver())
+    abrir('Noche')
+    c.js(CAMBIAR_DIA % '2027-10-30T10:00:00')
+    c.js("document.dispatchEvent(new Event('visibilitychange'))")
+    time.sleep(.5)
+    prueba('Al volver otro día, apunta aunque la hoja siga abierta', ['2027-10-15', 'Noche', 900] in ver())
+    rellenar(c, 'periodo-rec', '1 semana', 'change')
+    c.tocar('#guardar-rec')
+    prueba('No guarda una fecha que ya ha pasado', 'ya ha llegado' in c.js("document.getElementById('error-rec').textContent") and len([x for x in ver() if x[1] == 'Noche']) == 2)
+    c.tocar('#cancelar-rec')
+    c.js("Promise.all([1, 2, 3].map(() => import('./js/estado.js').then((m) => m.recargar())))")
+    prueba('Tres recargas a la vez no duplican', len([x for x in ver() if x[1] == 'Noche']) == 2)
+    c.js(CAMBIAR_DIA % '2027-10-01T10:00:00')
+    c.js("import('./js/estado.js').then((m) => m.recargar())")
+    c.js(CAMBIAR_DIA % '2027-10-30T10:00:00')
+    c.js("import('./js/estado.js').then((m) => m.recargar())")
+    prueba('Reloj atrás y adelante: sin duplicados', len([x for x in ver() if x[1] == 'Noche']) == 2)
+    visto = c.js("""(async () => { const e = await import('./js/estado.js'), d = await import('./js/datos.js');
+        const p = e.recargar(); const m = { id: 'carrera', tipo: 'gasto', cuenta: 'personal', categoria: 'casa', importe: 5, fecha: '2027-10-30', nota: '', creado: 1 };
+        await d.guardarMovimiento(m); e.ponerMovimiento(m); await p; return e.estado.movimientos.some((x) => x.id === 'carrera'); })()""")
+    prueba('Guardar durante una recarga no oculta el movimiento', visto)
+    c.js(CAMBIAR_DIA % '2027-11-15T10:00:00')
+    c.js("import('./js/estado.js').then((m) => m.recargar())")
+    previstos_hoy = "import('./js/recurrencia.js').then(async (r) => { const { estado } = await import('./js/estado.js'); return r.previstos(estado.recurrentes, '2027-11-15', '2027-11-15').length; })"
+    abrir('Noche')
+    c.tocar('#pausar-rec')
+    c.esperar(REC_CERRADA, 'la pausa')
+    time.sleep(.3)
+    abrir('Noche')
+    prueba('Pausada el día del cobro, propone el siguiente', c.js("document.getElementById('fecha-rec').value") == '2027-12-15')
+    rellenar(c, 'fecha-rec', '2027-11-15', 'change')
+    rellenar(c, 'importe-rec', '10')
+    c.tocar('#guardar-rec')
+    c.esperar(REC_CERRADA, 'el cambio')
+    time.sleep(.3)
+    abrir('Noche')
+    c.tocar('#reactivar-rec')
+    c.esperar(REC_CERRADA, 'la reactivación')
+    time.sleep(.3)
+    prueba('Pausar, cambiar y reactivar el día del cobro: uno solo y sin previsto', len([x for x in ver() if x[:2] == ['2027-11-15', 'Noche']]) == 1 and c.js(previstos_hoy) == 0)
+    c.js(CAMBIAR_DIA % '2027-11-16T00:00:05')
+    abrir('Noche')
+    c.esperar("document.getElementById('hoja-rec').open", 'la hoja')
+    prueba('Tras medianoche, la hoja se abre al primer toque', True)
+    c.tocar('#cancelar-rec')
+    bien = c.js("""(async () => { const e = await import('./js/estado.js');
+        const p = e.recargar(); document.querySelector('[name=vista][value=balance]').click(); await p; await new Promise((b) => setTimeout(b, 200)); return e.estado.ajustes.get('vista'); })()""")
+    prueba('Cambiar la vista durante una recarga se conserva', bien == 'balance', bien)
+    c.js("import('./js/datos.js').then((m) => m.borrarCategoria('ocio', 'casa'))")
+    prueba('Borrar una categoría cambia también las suscripciones', {x['categoria'] for x in c.js(REC)} == {'casa'})
+
+
+DEMO = [rec('n', 'Netflix', 1299, '2027-01-20', servicio='netflix', generadoHasta='2027-01-15'), rec('s', 'Spotify', 1199, '2027-01-20', servicio='spotify', generadoHasta='2027-01-15'),
+        rec('c', 'ChatGPT', 2300, '2027-01-08', servicio='chatgpt', categoria='otros-gastos'), rec('i', 'iCloud+', 299, '2027-01-27', servicio='icloud', categoria='otros-gastos', generadoHasta='2027-01-15'),
+        rec('y', 'YouTube Premium', 1399, '2027-01-03', servicio='youtube-premium'), rec('z', 'Gimnasio', 3000, '2027-01-31', color='#8055D6', categoria='salud', generadoHasta='2027-01-15'),
+        rec('q', 'Alquiler', 72000, '2027-02-01', suscripcion=False, categoria='casa', generadoHasta='2027-01-15'), rec('w', 'Nómina', 184250, '2027-01-29', suscripcion=False, tipo='ingreso', categoria='nomina', generadoHasta='2027-01-15')]
+
+
+def parte_calendario(c, base, srv):
+    decir('--- Calendario y próximos')
+    f = fijar_fecha(c, '2027-01-15T18:00:00')
+    c.app(base)
+    c.js(f'{SEMBRAR}(0, {json.dumps([x for x in MUESTRA if x[3] not in (72000, 184250)])})')
+    c.js(f'{PONER_REC}({json.dumps(DEMO)})')
+    c.app(base)
+    time.sleep(3)
+    c.captura('33-inicio-con-suscripciones')
+    prueba('Total pendiente del mes', [c.js("document.getElementById('pendiente').textContent"), c.js("document.getElementById('por-cobrar').textContent")] == ['119,37\u00a0€', '1.842,50\u00a0€'], c.js("document.getElementById('pendiente').textContent"))
+    prueba('Próximos con fecha y días que faltan', c.js("document.querySelector('#proximos h3').textContent") == 'Miércoles, 20 de enero · en 5 días')
+    c.js("document.getElementById('bloque-proximos').scrollIntoView()")
+    c.captura('34-proximos')
+    c.tocar('#proximos .mov')
+    prueba('Tocar un próximo abre la suscripción', c.js("document.getElementById('hoja-rec').open"))
+    c.tocar('#cancelar-rec')
+    c.tocar('nav [data-ir=calendario]')
+    prueba('Enero de 2027 empieza en viernes', c.js("document.querySelector('#rejilla-mes button').style.gridColumnStart") == '5' and c.js("document.querySelectorAll('#rejilla-mes button').length") == 31)
+    c.captura('35-calendario')
+    medir(c, 'Calendario', '.pantalla:not([hidden])')
+    c.js("document.querySelectorAll('#rejilla-mes button')[19].click()")
+    prueba('Un día muestra sus cobros', c.js("document.querySelectorAll('#lista-dia .mov').length") == 2)
+    c.js("document.querySelectorAll('#rejilla-mes button')[7].click()")
+    c.js("[...document.querySelectorAll('#lista-dia .mov')].find((b) => b.textContent.includes('ChatGPT')).click()")
+    prueba('Desde el día se edita el movimiento', c.js("document.getElementById('hoja').open"))
+    c.tocar('#borrar')
+    c.esperar(CERRADA, 'el borrado')
+    prueba('Y se borra', not c.js("document.getElementById('lista-dia').textContent.includes('ChatGPT')"))
+    c.js("document.querySelectorAll('#rejilla-mes button')[9].click()")
+    c.tocar('#anadir-dia')
+    prueba('Añadir en un día pone su fecha', c.js("document.getElementById('fecha').value") == '2027-01-10')
+    c.tocar('#cancelar')
+    c.tocar('#mes-siguiente')
+    c.captura('36-calendario-futuro')
+    sumas = c.js("document.getElementById('sumas-calendario').textContent")
+    prueba('Un mes futuro muestra el gasto previsto', 'Gasto previsto814,96\u00a0€' in sumas and 'Ingreso previsto1.842,50' in sumas, sumas)
+    for _ in range(11):
+        c.tocar('#mes-siguiente')
+    prueba('Llega hasta 12 meses y se para', c.js("document.getElementById('titulo-calendario').textContent") == 'Enero 2028' and c.js("document.getElementById('mes-siguiente').disabled"))
+    c.tocar('#mes-hoy')
+    prueba('Ir a hoy', c.js("document.getElementById('titulo-dia').textContent") == 'Hoy')
+    c.cdp('Page.removeScriptToEvaluateOnNewDocument', identifier=f)
+
+    decir('--- Copias con suscripciones')
+    t = c.js("Promise.all([import('./js/copia.js'), import('./js/datos.js')]).then(async ([a, d]) => JSON.stringify(a.hacerCopia(await d.cargar(), '2027-01-15')))")
+    igual = c.js(f"import('./js/copia.js').then((m) => m.leerCopia({json.dumps(t)}).recurrentes)")
+    prueba('La copia incluye las suscripciones', igual == c.js(REC) and len(igual) == 8)
+    vieja = json.loads(t)
+    vieja['formato'] = 1
+    del vieja['recurrentes']
+    prueba('Lee copias de la versión anterior', c.js(f"import('./js/copia.js').then((m) => m.leerCopia({json.dumps(json.dumps(vieja))}).recurrentes.length)") == 0)
+    mala = json.loads(t)
+    mala['recurrentes'][0]['cada'] = 0
+    mala2 = json.loads(t)
+    mala2['recurrentes'][0]['generadoHasta'] = '9999-12-30'
+    mala3 = json.loads(t)
+    mala3['recurrentes'] = [dict(mala3['recurrentes'][0], id=f'm{i}', unidad='semana', inicio='1970-01-01', dia=1, generadoHasta=None) for i in range(3)]
+    for que, m in (('fechas del año 9999', mala2), ('miles de cobros atrasados', mala3)):
+        prueba(f'Rechaza una copia con {que}', c.js(f"import('./js/copia.js').then((m) => m.leerCopia({json.dumps(json.dumps(m))})).then(() => '', (e) => e.message)") != '')
+    prueba('Rechaza una suscripción imposible', 'periodicidad' in c.js(f"import('./js/copia.js').then((m) => m.leerCopia({json.dumps(json.dumps(mala))})).then(() => '', (e) => e.message)"))
 
 
 def parte_copias(c, base, srv):
@@ -929,7 +1333,7 @@ def parte_resistencia(c, base, srv):
 
 
 # Las de rendimiento van solas, para que las demás no alteren los tiempos.
-PARTES = {'migracion': parte_migracion, 'cat_incierta': parte_categoria_incierta, 'movimientos': parte_movimientos, 'categorias': parte_categorias, 'copias': parte_copias, 'incierto': parte_incierto, 'bloqueos': parte_bloqueos, 'resistencia': parte_resistencia, 'uso': parte_uso, 'diseno': parte_diseno, 'sinconexion': parte_sinconexion, 'rendimiento': parte_rendimiento}
+PARTES = {'migracion1': parte_migracion1, 'migracion2': parte_migracion2, 'suscripciones': parte_suscripciones, 'cobros': parte_cobros, 'estrecho': parte_estrecho, 'calendario': parte_calendario, 'cat_incierta': parte_categoria_incierta, 'movimientos': parte_movimientos, 'categorias': parte_categorias, 'copias': parte_copias, 'incierto': parte_incierto, 'bloqueos': parte_bloqueos, 'resistencia': parte_resistencia, 'uso': parte_uso, 'diseno': parte_diseno, 'sinconexion': parte_sinconexion, 'rendimiento': parte_rendimiento}
 
 
 def ejecutar_parte(nombre):

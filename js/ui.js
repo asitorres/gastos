@@ -65,7 +65,7 @@ export function hayDeshacerPendiente() {
 
 // Pregunta con botones. Devuelve el valor del botón tocado, o null si se cancela.
 // Con prudente, Cancelar va primero y los demás tardan en responder: un doble toque no confirma.
-export function preguntar({ titulo, texto, contenido, botones, prudente = false }) {
+export function preguntar({ titulo, texto, contenido, botones, prudente = false, cancelar: textoCancelar = 'Cancelar' }) {
   return new Promise((bien) => {
     const d = crear('dialog', 'cuadro');
     let valor = null;
@@ -82,7 +82,7 @@ export function preguntar({ titulo, texto, contenido, botones, prudente = false 
       for (const b of todos) b.disabled = true;
       setTimeout(() => { for (const b of todos) b.disabled = false; }, 1000);
     }
-    const cancelar = boton('Cancelar', () => d.close());
+    const cancelar = boton(textoCancelar, () => d.close());
     d.append(...(prudente ? [cancelar, ...todos] : [...todos, cancelar]));
     d.onclose = () => { d.remove(); bien(valor); };
     document.body.append(d);

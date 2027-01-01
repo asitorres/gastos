@@ -34,7 +34,7 @@ export function pintarCategorias() {
   $('categorias').replaceChildren(...grupos);
 }
 
-export function abrirHoja(m = null) {
+export function abrirHoja(m = null, fecha = null) {
   if (!estado.listo || $('hoja').open || hayDeshacerPendiente()) return;
   quitarHecho();
   $('formulario').reset();
@@ -42,10 +42,10 @@ export function abrirHoja(m = null) {
   // El id nace con la hoja: reintentar un guardado nunca duplica el movimiento.
   borrador = m ? { ...m } : { id: crypto.randomUUID(), creado: Date.now(), cuenta: 'personal' };
   incierto = false;
-  fechaPuesta = m ? '' : hoy();
+  fechaPuesta = m || fecha ? '' : hoy();
   $('titulo-hoja').textContent = m ? 'Editar movimiento' : 'Nuevo movimiento';
   $('borrar').hidden = !m;
-  $('fecha').value = m ? m.fecha : fechaPuesta;
+  $('fecha').value = m ? m.fecha : fecha ?? fechaPuesta;
   if (m) {
     $('importe').value = escribirImporte(m.importe).replace(/\s*€/, '');
     $('nota').value = m.nota ?? '';

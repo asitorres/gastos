@@ -54,3 +54,17 @@ export function mesAnterior(mes) {
   const [anio, m] = mes.split('-').map(Number);
   return m === 1 ? `${anio - 1}-12` : `${anio}-${dos(m - 1)}`;
 }
+
+const fCorta = new Intl.DateTimeFormat('es-ES', { day: 'numeric', month: 'short' });
+
+// "3 feb" o, si es de otro año, "3 feb 2028"
+export function fechaCorta(fecha, ref = hoy()) {
+  const t = fCorta.format(aFecha(fecha)).replace('.', '');
+  return partes(fecha).anio === partes(ref).anio ? t : `${t} ${partes(fecha).anio}`;
+}
+
+export function sumarMeses(mes, n) {
+  const [anio, m] = mes.split('-').map(Number);
+  const i = anio * 12 + m - 1 + n;
+  return `${Math.floor(i / 12)}-${dos((i % 12) + 1)}`;
+}

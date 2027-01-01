@@ -1,13 +1,15 @@
 // Exportar, importar y borrar todos los datos.
-import { estado, recargar } from './estado.js';
+import { anotarCambio, estado, recargar } from './estado.js';
 import { $, avisar, avisarDeshacer, avisarError, hayDeshacerPendiente, hecho, plural, preguntar, quitarAviso, quitarHecho } from './ui.js';
 import { borrarTodo, cargar, comprobar, ponerAjuste, reemplazarTodo } from './datos.js';
 import { aTexto, diasEntre, esFecha, hoy } from './fechas.js';
+import { comprobarRecurrente, desdePendiente, fechasEntre } from './recurrencia.js';
 import { ELEGIBLES } from './iconos.js';
 import { releer } from './hoja.js';
 import { VERSION } from './version.js';
 
-const FORMATO = 1;
+const MAX_ATRASADOS = 5000;
+const FORMATO = 2; // El 1 no tenía recurrentes.
 const DIAS_AVISO = 30;
 
 export const hacerCopia = (datos, dia) => ({ app: 'gastos', formato: FORMATO, version: VERSION, exportado: dia, ...datos });
@@ -22,7 +24,8 @@ export function leerCopia(texto) {
   }
   if (c?.app !== 'gastos' || !Number.isInteger(c.formato)) throw new Error('El archivo no es una copia de Gastos.');
   if (c.formato > FORMATO) throw new Error('La copia es de una versión más nueva. Actualiza la app.');
-  for (const a of ['movimientos', 'categorias', 'cuentas', 'ajustes']) {
+  if (c.formato === 1) c.recurrentes = [];
+  for (const a of ['movimientos', 'categorias', 'cuentas', 'ajustes', 'recurrentes']) {
     if (!Array.isArray(c[a])) throw new Error('La copia está incompleta.');
   }
   const unicos = (lista, clave) => {
@@ -36,6 +39,7 @@ export function leerCopia(texto) {
   unicos(c.categorias, 'id');
   unicos(c.cuentas, 'id');
   unicos(c.ajustes, 'clave');
+  unicos(c.recurrentes, 'id');
 
   const categorias = c.categorias.map((x, i) => {
     if (typeof x.nombre !== 'string' || !x.nombre.trim() || !['gasto', 'ingreso'].includes(x.tipo)) throw new Error('La copia tiene una categoría que no es válida.');
@@ -61,10 +65,21 @@ export function leerCopia(texto) {
     }
     return { ...m, nota: typeof m.nota === 'string' ? m.nota : '', creado: Number.isFinite(m.creado) ? m.creado : 0 };
   });
+  let atrasados = 0;
+  for (const r of c.recurrentes) {
+    try {
+      comprobarRecurrente(r);
+      if (tipos.get(r.categoria) !== r.tipo || !ids.has(r.cuenta)) throw new Error('La categoría o la cuenta no existen.');
+    } catch (e) {
+      throw new Error(`Un cobro que se repite no es válido. ${e.message}`);
+    }
+    if (r.estado === 'activa') atrasados += fechasEntre(r, desdePendiente(r), hoy()).length;
+    if (atrasados > MAX_ATRASADOS) throw new Error('Tiene demasiados cobros atrasados por apuntar.');
+  }
   const ajustes = c.ajustes.filter((a) => a.clave !== 'exportado');
   // La copia importada ya es una copia: el aviso cuenta desde su fecha.
   if (esFecha(c.exportado)) ajustes.push({ clave: 'exportado', valor: c.exportado });
-  return { movimientos, categorias, cuentas, ajustes };
+  return { movimientos, categorias, cuentas, ajustes, recurrentes: c.recurrentes };
 }
 
 /* ---------- Exportar ---------- */
@@ -97,10 +112,15 @@ export async function exportar() {
     estado.ajustes.set('exportado', dia);
     pintarCopia();
     hecho('Copia exportada');
-    await ponerAjuste('exportado', dia).catch((e) => {
+    try {
+      await ponerAjuste('exportado', dia);
+      anotarCambio();
+      estado.ajustes.set('exportado', dia);
+      pintarCopia();
+    } catch (e) {
       console.error(e);
       avisarError('La copia se ha exportado, pero no se ha podido apuntar la fecha.');
-    });
+    }
   } catch (e) {
     if (e?.name === 'AbortError') return; // Se cerró el menú sin guardar: no cuenta como copia.
     console.error(e);
@@ -127,6 +147,9 @@ export function pintarCopia() {
   else quitarAviso('aviso-copia');
 }
 
+// Al perder las suscripciones, la app ya no podrá recordar qué eventos hay que borrar.
+const avisosEnCalendario = () => (estado.recurrentes.some((r) => r.evento) ? ' Los avisos que tengas en Calendario no se borran: bórralos allí.' : '');
+
 /* ---------- Importar ---------- */
 
 async function importar(archivo) {
@@ -141,7 +164,7 @@ async function importar(archivo) {
   }
   const ok = await preguntar({
     titulo: 'Importar la copia',
-    texto: `La copia tiene ${plural(nuevos.movimientos.length, 'movimiento', 'movimientos')}. Sustituye todo lo que hay ahora: ${plural(estado.movimientos.length, 'movimiento', 'movimientos')} y tus categorías.`,
+    texto: `La copia tiene ${plural(nuevos.movimientos.length, 'movimiento', 'movimientos')}. Sustituye todo lo que hay ahora: ${plural(estado.movimientos.length, 'movimiento', 'movimientos')}, tus suscripciones y tus categorías.${avisosEnCalendario()}`,
     botones: [{ texto: 'Sustituir mis datos', valor: 'si', principal: true }],
   });
   if (!ok) return;
@@ -149,8 +172,7 @@ async function importar(archivo) {
     estado.listo = false; // Nada puede cambiar hasta que termine.
     const antes = await cargar();
     await reemplazarTodo(nuevos);
-    await recargar();
-    hecho(`Importado: ${plural(nuevos.movimientos.length, 'movimiento', 'movimientos')}`, () => volverA(antes));
+    await recargar(`Importado: ${plural(nuevos.movimientos.length, 'movimiento', 'movimientos')}`, () => volverA(antes));
   } catch (e) {
     console.error(e);
     avisarError(e?.name === 'QuotaExceededError' ? 'No se ha importado: el iPhone no tiene espacio libre.' : 'No se ha podido importar. Comprueba tus datos.');
@@ -162,8 +184,7 @@ async function volverA(antes) {
   estado.listo = false;
   try {
     await reemplazarTodo(antes);
-    await recargar();
-    hecho('Deshecho');
+    await recargar('Deshecho');
   } catch (e) {
     console.error(e);
     avisarDeshacer('No se ha podido deshacer la importación. No cierres la app y reinténtalo.', () => volverA(antes));
@@ -177,7 +198,7 @@ async function vaciar() {
   const n = plural(estado.movimientos.length, 'movimiento', 'movimientos');
   if (!(await preguntar({
     titulo: 'Borrar todos los datos',
-    texto: `Se borran ${n}, tus categorías y los ajustes. Si quieres conservarlos, exporta antes una copia.`,
+    texto: `Se borran ${n}, tus suscripciones, tus categorías y los ajustes. Si quieres conservarlos, exporta antes una copia.${avisosEnCalendario()}`,
     botones: [{ texto: 'Continuar', valor: 'si' }],
   }))) return;
   if (!(await preguntar({
@@ -189,8 +210,7 @@ async function vaciar() {
   estado.listo = false;
   try {
     await borrarTodo();
-    await recargar();
-    hecho('Datos borrados');
+    await recargar('Datos borrados');
   } catch (e) {
     console.error(e);
     avisarError('No se han podido borrar los datos.');

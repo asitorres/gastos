@@ -7,6 +7,9 @@ import { pintarInicio } from './inicio.js';
 import { pintarHistorial } from './historial.js';
 import { abrirHoja, pintarCategorias, ponerFechaDeHoy } from './hoja.js';
 import { pintarCategoriasAjustes } from './categorias.js';
+import { pintarCalendario } from './calendario.js';
+import { entrarCatalogo, pintarCatalogo, pintarSuscripciones } from './suscripciones.js';
+import { abrirRecurrente, despuesDeCrear, pintarCategoriasRecurrente } from './recurrentes.js';
 import { pintarCopia } from './copia.js';
 
 /* ---------- Pantallas ---------- */
@@ -14,14 +17,19 @@ import { pintarCopia } from './copia.js';
 const pintores = {
   inicio: pintarInicio,
   historial: pintarHistorial,
+  calendario: pintarCalendario,
+  suscripciones: pintarSuscripciones,
+  catalogo: pintarCatalogo,
   ajustes: () => { $('cuantos').textContent = numero(estado.movimientos.length); },
   'ajustes-categorias': pintarCategoriasAjustes,
 };
+const ENCIMA = ['ajustes', 'ajustes-categorias', 'catalogo'];
 let pantalla = 'inicio';
 
 // Solo se pinta la pantalla que se ve; las demás, al entrar.
 alCambiar((detalle) => {
   pintarCategorias();
+  pintarCategoriasRecurrente();
   pintarCopia();
   pintores[pantalla](detalle);
 });
@@ -31,9 +39,10 @@ function ir(destino) {
   for (const p of document.querySelectorAll('.pantalla')) p.hidden = p.id !== destino;
   for (const b of document.querySelectorAll('[data-ir]')) {
     if (b.dataset.ir === destino) b.setAttribute('aria-current', 'page');
+    else if (destino === 'catalogo' && b.dataset.ir === 'suscripciones') b.setAttribute('aria-current', 'true');
     else b.removeAttribute('aria-current');
   }
-  if (estado.listo) pintores[destino]();
+  if (estado.listo) (destino === 'catalogo' ? entrarCatalogo : pintores[destino])();
   scrollTo(0, 0);
   if (destino === 'ajustes') pintarProteccion();
 }
@@ -120,14 +129,14 @@ async function iniciar() {
 for (const e of document.querySelectorAll('[data-icono]')) e.prepend(icono(e.dataset.icono));
 $('version').textContent = VERSION;
 
-// Ajustes y Categorías se abren encima: se vuelve con el gesto de iOS o con su botón.
+// Ajustes, Categorías y el catálogo se abren encima: se vuelve con el gesto de iOS o con su botón.
 for (const b of document.querySelectorAll('[data-ir]')) {
   b.onclick = () => {
     const destino = b.dataset.ir;
     if (b.classList.contains('volver')) return history.back();
     if (destino === pantalla) return scrollTo(0, 0);
     const encima = history.state?.encima ?? 0;
-    if (destino.startsWith('ajustes')) {
+    if (ENCIMA.includes(destino)) {
       history.pushState({ pantalla: destino, encima: encima + 1 }, '');
       ir(destino);
     } else if (encima) {
@@ -143,7 +152,7 @@ for (const b of document.querySelectorAll('[data-ir]')) {
 let alVolver = null;
 history.replaceState({ pantalla, encima: 0 }, '');
 addEventListener('popstate', (e) => {
-  if (document.querySelector('dialog[open]')) {
+  if (!alVolver && document.querySelector('dialog[open]')) {
     // Con una hoja abierta no se cambia la pantalla de debajo.
     history.pushState({ pantalla, encima: (e.state?.encima ?? 0) + 1 }, '');
     return;
@@ -155,19 +164,29 @@ addEventListener('popstate', (e) => {
 $('anadir').onclick = () => abrirHoja();
 document.addEventListener('click', (e) => {
   const b = e.target.closest('.mov');
-  const m = b && estado.movimientos.find((x) => x.id === b.dataset.id);
+  if (!b) return;
+  const m = estado.movimientos.find((x) => x.id === b.dataset.id);
+  const r = estado.recurrentes.find((x) => x.id === b.dataset.recurrente);
   if (m) abrirHoja(m);
+  else if (r) abrirRecurrente(r);
 });
 document.addEventListener('releer', iniciar);
+document.addEventListener('repintar', () => cambio());
+// Al añadir desde el catálogo, se vuelve a la lista.
+despuesDeCrear(() => { if (pantalla === 'catalogo') { alVolver = 'suscripciones'; history.back(); } });
 ajustarHojas();
 visualViewport?.addEventListener('resize', ajustarHojas);
 visualViewport?.addEventListener('scroll', ajustarHojas);
-// Al volver a la app otro día, cambia la fecha de hoy.
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden || !estado.listo || estado.dia === hoy()) return;
+// Al volver a la app otro día, cambia la fecha de hoy y se apuntan los cobros que han llegado.
+function pasarDeDia() {
+  if (document.hidden || !estado.listo || estado.alDia === hoy()) return;
   cambio();
   ponerFechaDeHoy();
-});
+  recargar().catch(iniciar);
+}
+document.addEventListener('visibilitychange', pasarDeDia);
+// Y si está abierta a medianoche.
+setInterval(pasarDeDia, 30_000);
 
 // En Safari sin instalar, los datos quedarían separados de los de la app instalada.
 if (navigator.standalone === false) {

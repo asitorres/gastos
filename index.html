@@ -42,6 +42,10 @@
   <p id="vacio" class="vacio" hidden>Aún no hay movimientos. Añade el primero con el botón +.</p>
   <section id="bloque-proximos" hidden>
     <h2>Próximos</h2>
+    <dl class="sumas">
+      <div><dt id="titulo-pendiente"></dt><dd id="pendiente"></dd></div>
+      <div><dt id="titulo-por-cobrar"></dt><dd id="por-cobrar" class="hay"></dd></div>
+    </dl>
     <div id="proximos"></div>
     <button type="button" id="ver-proximos" class="enlace"></button>
   </section>
@@ -52,12 +56,61 @@
   </section>
 </main>
 
+<main id="calendario" class="pantalla" hidden>
+  <header class="cabecera">
+    <h1 id="titulo-calendario"></h1>
+    <button type="button" data-ir="ajustes" data-icono="ajustes" aria-label="Ajustes"></button>
+  </header>
+  <dl class="sumas" id="sumas-calendario"></dl>
+  <div class="semana" aria-hidden="true"><span>L</span><span>M</span><span>X</span><span>J</span><span>V</span><span>S</span><span>D</span></div>
+  <div id="rejilla-mes" class="rejilla-mes"></div>
+  <div class="cambiar-mes">
+    <button type="button" id="mes-anterior" data-icono="volver" aria-label="Mes anterior"></button>
+    <button type="button" id="mes-hoy" class="enlace">Ir a hoy</button>
+    <button type="button" id="mes-siguiente" data-icono="seguir" aria-label="Mes siguiente"></button>
+  </div>
+  <section aria-live="polite">
+    <h2 id="titulo-dia"></h2>
+    <div class="dia"><ul id="lista-dia"></ul></div>
+    <button type="button" id="anadir-dia" class="enlace">Añadir en este día</button>
+  </section>
+</main>
+
+<main id="suscripciones" class="pantalla" hidden>
+  <header class="cabecera">
+    <h1>Suscripciones</h1>
+    <button type="button" data-ir="ajustes" data-icono="ajustes" aria-label="Ajustes"></button>
+  </header>
+  <p class="rotulo">Coste medio al mes</p>
+  <p id="coste-mes" class="total"></p>
+  <p id="coste-anio" class="nota"></p>
+  <p id="sin-suscripciones" class="vacio">Aún no hay suscripciones. Elige las tuyas en el catálogo.</p>
+  <ul id="lista-suscripciones" class="repetidos"></ul>
+  <button type="button" class="principal ancho" data-ir="catalogo">Añadir suscripción</button>
+  <section>
+    <h2>Otros gastos e ingresos fijos</h2>
+    <p class="nota">Alquiler, seguros, nómina…</p>
+    <ul id="lista-otros" class="repetidos"></ul>
+    <button type="button" id="nuevo-recurrente" class="enlace">Añadir gasto o ingreso fijo</button>
+  </section>
+  <section id="bloque-pausadas" hidden><h2>En pausa</h2><ul id="lista-pausadas" class="repetidos"></ul></section>
+  <section id="bloque-bajas" hidden><h2>De baja o terminadas</h2><ul id="lista-bajas" class="repetidos"></ul></section>
+</main>
+
+<main id="catalogo" class="pantalla" hidden>
+  <button type="button" class="volver" data-ir="suscripciones" data-icono="volver">Suscripciones</button>
+  <h1>Elige un servicio</h1>
+  <input id="buscar-servicio" class="buscador" type="search" placeholder="Buscar" aria-label="Buscar un servicio" autocomplete="off" enterkeyhint="search">
+  <button type="button" id="otro-servicio" class="enlace"></button>
+  <div id="servicios"></div>
+</main>
+
 <main id="historial" class="pantalla" hidden>
   <header class="cabecera">
     <h1>Historial</h1>
     <button type="button" data-ir="ajustes" data-icono="ajustes" aria-label="Ajustes"></button>
   </header>
-  <input id="buscar" type="search" placeholder="Nota, categoría o importe" aria-label="Buscar" autocomplete="off" enterkeyhint="search">
+  <input id="buscar" class="buscador" type="search" placeholder="Nota, categoría o importe" aria-label="Buscar" autocomplete="off" enterkeyhint="search">
   <div class="filtros">
     <select id="filtro-tipo" aria-label="Filtrar por tipo">
       <option value="">Tipo</option>
@@ -122,7 +175,9 @@
 
 <nav aria-label="Principal">
   <button type="button" data-ir="inicio" data-icono="inicio" aria-current="page"><span>Inicio</span></button>
+  <button type="button" data-ir="calendario" data-icono="calendario"><span>Calendario</span></button>
   <button type="button" id="anadir" data-icono="mas" aria-label="Añadir movimiento"></button>
+  <button type="button" data-ir="suscripciones" data-icono="repetir"><span>Suscripciones</span></button>
   <button type="button" data-ir="historial" data-icono="lista"><span>Historial</span></button>
 </nav>
 
@@ -134,7 +189,7 @@
         <input id="importe" type="text" inputmode="decimal" autocomplete="off" placeholder="0,00" aria-label="Importe en euros" aria-describedby="lectura">
         <span aria-hidden="true">€</span>
       </div>
-      <p id="lectura" role="status"></p>
+      <p id="lectura" class="lectura" role="status"></p>
       <div id="categorias"></div>
       <label class="campo">Fecha <input id="fecha" type="date" required></label>
       <label class="campo">Nota <input id="nota" type="text" maxlength="120" autocomplete="off" enterkeyhint="done" placeholder="Opcional"></label>
@@ -145,6 +200,77 @@
       <div class="botones">
         <button type="button" id="cancelar">Cancelar</button>
         <button type="submit" id="guardar" class="principal">Guardar</button>
+      </div>
+    </footer>
+  </form>
+</dialog>
+
+<dialog id="hoja-rec" class="hoja" aria-labelledby="titulo-rec">
+  <form id="form-rec" novalidate>
+    <h2 id="titulo-rec" tabindex="-1"></h2>
+    <div class="cuerpo">
+      <div class="importe">
+        <span id="insignia-rec"></span>
+        <input id="importe-rec" type="text" inputmode="decimal" autocomplete="off" placeholder="0,00" aria-label="Importe en euros" aria-describedby="lectura-rec">
+        <span aria-hidden="true">€</span>
+      </div>
+      <p id="lectura-rec" class="lectura" role="status"></p>
+      <label class="campo">Nombre <input id="nombre-rec" type="text" maxlength="40" autocomplete="off" enterkeyhint="done"></label>
+      <fieldset id="campo-color">
+        <legend>Color</legend>
+        <div id="colores" class="colores"></div>
+      </fieldset>
+      <label class="campo">Categoría <select id="categoria-rec"></select></label>
+      <label class="campo"><span id="texto-fecha"></span> <input id="fecha-rec" type="date" required></label>
+      <label class="campo" id="campo-ultimo"><span id="texto-ultimo"></span> <input id="ultimo-rec" type="checkbox"></label>
+      <p id="pasados-rec" class="nota" role="status"></p>
+      <label class="campo">Se repite <select id="periodo-rec">
+        <option value="1 semana">Cada semana</option>
+        <option value="2 semana">Cada 2 semanas</option>
+        <option value="1 mes">Cada mes</option>
+        <option value="2 mes">Cada 2 meses</option>
+        <option value="3 mes">Cada 3 meses</option>
+        <option value="6 mes">Cada 6 meses</option>
+        <option value="1 anio">Cada año</option>
+        <option value="otro">Otro intervalo</option>
+      </select></label>
+      <div class="campo" id="campo-intervalo">
+        <span aria-hidden="true">Cada</span>
+        <input id="cada-rec" aria-label="Cada cuánto" type="text" inputmode="numeric" maxlength="2" autocomplete="off">
+        <select id="unidad-rec" aria-label="Unidad del intervalo">
+          <option value="semana">semanas</option>
+          <option value="mes">meses</option>
+          <option value="anio">años</option>
+        </select>
+      </div>
+      <label class="campo" id="campo-fin">Termina <span class="valor-fin" aria-hidden="true">Sin fin</span><input id="fin-rec" type="date"></label>
+      <label class="campo" id="campo-aviso">Aviso en Calendario <select id="aviso-rec">
+        <option value="">Sin aviso</option>
+        <option value="1">1 día antes</option>
+        <option value="2">2 días antes</option>
+        <option value="3">3 días antes</option>
+        <option value="5">5 días antes</option>
+        <option value="7">7 días antes</option>
+        <option value="14">14 días antes</option>
+      </select></label>
+      <div id="bloque-evento" class="grupo">
+        <p id="texto-evento"></p>
+        <button type="button" id="abrir-evento" class="fila accion">Abrir en Calendario</button>
+        <button type="button" id="evento-hecho" class="fila accion"></button>
+      </div>
+      <p id="hay-cambios" class="nota">Guarda los cambios para ver el resto de opciones.</p>
+      <div id="acciones-rec" class="grupo">
+        <button type="button" id="pausar-rec" class="fila">Pausar</button>
+        <button type="button" id="reactivar-rec" class="fila">Reactivar</button>
+        <button type="button" id="baja-rec" class="fila">Dar de baja</button>
+        <button type="button" id="borrar-rec" class="fila">Borrar</button>
+      </div>
+    </div>
+    <footer>
+      <p id="error-rec" class="error" role="alert"></p>
+      <div class="botones">
+        <button type="button" id="cancelar-rec">Cancelar</button>
+        <button type="submit" id="guardar-rec" class="principal">Guardar</button>
       </div>
     </footer>
   </form>

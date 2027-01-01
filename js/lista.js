@@ -1,13 +1,13 @@
 // Lista de movimientos agrupada por días. Se pinta por tandas: con 5.000 sigue siendo fluida.
 import { estado } from './estado.js';
 import { crear } from './ui.js';
-import { icono } from './iconos.js';
+import { icono, insignia } from './iconos.js';
 import { escribirImporte } from './dinero.js';
-import { nombreDia, tituloMes } from './fechas.js';
+import { diasEntre, nombreDia, tituloMes } from './fechas.js';
 
 const TANDA = 60;
 
-export function crearLista(contenedor, { meses = false } = {}) {
+export function crearLista(contenedor, { meses = false, cuantoFalta = false } = {}) {
   const cuerpo = crear('div');
   const fin = crear('div');
   contenedor.append(cuerpo, fin);
@@ -30,7 +30,7 @@ export function crearLista(contenedor, { meses = false } = {}) {
           cuerpo.append(crear('h2', 'mes', tituloMes(fecha)));
         }
         const s = crear('section', 'dia');
-        s.append(crear('h3', '', nombreDia(fecha, estado.dia)), (ul = crear('ul')));
+        s.append(crear('h3', '', nombreDia(fecha, estado.dia) + (cuantoFalta ? faltan(fecha) : '')), (ul = crear('ul')));
         cuerpo.append(s);
       }
       ul.append(fila(m, m.id === nuevo));
@@ -81,15 +81,25 @@ function primeraVisible(cuerpo, movimientos) {
   return null;
 }
 
-function fila(m, nueva) {
+function faltan(fecha) {
+  const d = diasEntre(estado.dia, fecha);
+  return d > 1 ? ` · en ${d} días` : '';
+}
+
+export function fila(m, nueva, marcarPrevisto = false) {
   const c = estado.categorias.get(m.categoria);
   const li = crear('li');
   const b = crear('button', nueva ? 'mov nuevo' : 'mov');
   b.type = 'button';
-  b.dataset.id = m.id;
-  const que = crear('span', 'que', c?.nombre ?? 'Sin categoría');
-  if (m.nota) que.append(crear('small', '', m.nota));
-  b.append(icono(c?.icono), que, crear('span', `cuanto ${m.tipo}`, escribirImporte(m.importe, m.tipo === 'ingreso' ? '+' : '−')));
+  // Un cobro previsto aún no es un movimiento: al tocarlo se abre la suscripción.
+  if (m.previsto) b.dataset.recurrente = m.recurrente;
+  else b.dataset.id = m.id;
+  const categoria = c?.nombre ?? 'Sin categoría';
+  const repetido = m.recurrente && m.nota;
+  const que = crear('span', 'que', repetido ? m.nota : categoria);
+  const detalle = [repetido ? categoria !== m.nota && categoria : m.nota, marcarPrevisto && m.fecha > estado.dia && 'Previsto'].filter(Boolean).join(' · ');
+  if (detalle) que.append(crear('small', '', detalle));
+  b.append(m.servicio || m.color ? insignia({ ...m, nombre: m.nota }) : icono(c?.icono), que, crear('span', `cuanto ${m.tipo}`, escribirImporte(m.importe, m.tipo === 'ingreso' ? '+' : '−')));
   li.append(b);
   return li;
 }

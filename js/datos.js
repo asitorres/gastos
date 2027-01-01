@@ -2,9 +2,10 @@
 // Para cambiar la estructura: subir ESQUEMA y añadir un paso en migrar(), sin tocar los anteriores.
 import { MAXIMO } from './dinero.js';
 import { esFecha } from './fechas.js';
+import { comprobarRecurrente, desdePendiente, fechasEntre, movimientoDe } from './recurrencia.js';
 
 const NOMBRE = 'gastos';
-const ESQUEMA = 1;
+const ESQUEMA = 2;
 const ESPERA = 10_000;
 
 const CATEGORIAS = [
@@ -33,6 +34,7 @@ function migrar(db, tx, desde) {
     db.createObjectStore('ajustes', { keyPath: 'clave' });
     sembrar(tx);
   }
+  if (desde < 2) db.createObjectStore('recurrentes', { keyPath: 'id' });
 }
 
 function sembrar(tx) {
@@ -111,9 +113,9 @@ const pedir = (peticion) => new Promise((bien, mal) => {
   peticion.onerror = () => mal(peticion.error);
 });
 
-export const TODOS = ['movimientos', 'categorias', 'cuentas', 'ajustes'];
+export const TODOS = ['movimientos', 'categorias', 'cuentas', 'ajustes', 'recurrentes'];
 
-// { movimientos, categorias, cuentas, ajustes }, cada uno como lista.
+// { movimientos, categorias, cuentas, ajustes, recurrentes }, cada uno como lista.
 export const cargar = () => transaccion(TODOS, 'readonly', async (tx) => {
   const listas = await Promise.all(TODOS.map((a) => pedir(tx.objectStore(a).getAll())));
   const datos = Object.fromEntries(TODOS.map((a, i) => [a, listas[i]]));
@@ -148,13 +150,74 @@ export const ponerAjuste = (clave, valor) => transaccion(['ajustes'], 'readwrite
 export const guardarCategoria = (c) => transaccion(['categorias'], 'readwrite', (tx) => pedir(tx.objectStore('categorias').put(c)));
 
 // Borra la categoría y pasa sus movimientos a otra, todo o nada.
-export const borrarCategoria = (id, destino) => transaccion(['movimientos', 'categorias'], 'readwrite', async (tx) => {
+export const borrarCategoria = (id, destino) => transaccion(['movimientos', 'categorias', 'recurrentes'], 'readwrite', async (tx) => {
   const categorias = tx.objectStore('categorias');
   const movimientos = tx.objectStore('movimientos');
   const [vieja, nueva] = await Promise.all([pedir(categorias.get(id)), pedir(categorias.get(destino))]);
   if (!vieja || !nueva || id === destino || vieja.tipo !== nueva.tipo) throw new Error('La categoría de destino no es válida.');
-  const suyos = await pedir(movimientos.index('categoria').getAll(id));
-  await Promise.all([...suyos.map((m) => pedir(movimientos.put({ ...m, categoria: destino }))), pedir(categorias.delete(id))]);
+  const recurrentes = tx.objectStore('recurrentes');
+  const [suyos, repetidos] = await Promise.all([pedir(movimientos.index('categoria').getAll(id)), pedir(recurrentes.getAll())]);
+  await Promise.all([
+    ...suyos.map((m) => pedir(movimientos.put({ ...m, categoria: destino }))),
+    ...repetidos.filter((x) => x.categoria === id).map((x) => pedir(recurrentes.put({ ...x, categoria: destino }))),
+    pedir(categorias.delete(id)),
+  ]);
+});
+
+export async function guardarRecurrente(r) {
+  comprobarRecurrente(r);
+  return transaccion(['recurrentes', 'categorias'], 'readwrite', async (tx) => {
+    const c = await pedir(tx.objectStore('categorias').get(r.categoria));
+    if (!c || c.tipo !== r.tipo) throw new Error('La categoría no es válida.');
+    await pedir(tx.objectStore('recurrentes').put(r));
+  });
+}
+
+// Cambia uno que ya existe. Relee lo guardado y, antes, apunta con las condiciones anteriores los cobros
+// que hayan llegado: la hoja puede llevar abierta desde ayer. Si cambiar devuelve null, lo borra.
+export const cambiarRecurrente = (id, hasta, cambiar) => transaccion(['recurrentes', 'categorias', 'movimientos'], 'readwrite', async (tx) => {
+  const recurrentes = tx.objectStore('recurrentes');
+  const r = await pedir(recurrentes.get(id));
+  if (!r) {
+    if (cambiar({}) === null) return null; // Ya estaba borrado.
+    throw new Error('Ya no existe.');
+  }
+  if (hasta) await apuntar(tx, r, hasta, Date.now());
+  const nuevo = cambiar(r);
+  if (!nuevo) {
+    await pedir(recurrentes.delete(id));
+    return null;
+  }
+  comprobarRecurrente(nuevo);
+  const c = await pedir(tx.objectStore('categorias').get(nuevo.categoria));
+  if (!c || c.tipo !== nuevo.tipo) throw new Error('La categoría no es válida.');
+  await pedir(recurrentes.put(nuevo));
+  return nuevo;
+});
+
+// Apunta los cobros de uno hasta una fecha. Devuelve cuántos.
+async function apuntar(tx, r, hasta, ahora) {
+  if (r.estado !== 'activa' || (r.generadoHasta && r.generadoHasta >= hasta)) return 0;
+  const movimientos = tx.objectStore('movimientos');
+  let nuevos = 0;
+  for (const f of fechasEntre(r, desdePendiente(r), hasta)) {
+    const m = movimientoDe(r, f, ahora + nuevos);
+    if (await pedir(movimientos.getKey(m.id))) continue;
+    await pedir(movimientos.put(m));
+    nuevos++;
+  }
+  r.generadoHasta = hasta;
+  await pedir(tx.objectStore('recurrentes').put(r));
+  return nuevos;
+}
+
+// Apunta los cobros que han llegado, aunque hayan pasado semanas. Movimientos y fecha van en la misma
+// transacción: un cobro ni se pierde ni se repite, y uno borrado a mano no vuelve a salir.
+export const ponerAlDia = (hoy) => transaccion(['recurrentes', 'movimientos'], 'readwrite', async (tx) => {
+  const ahora = Date.now();
+  let nuevos = 0;
+  for (const r of await pedir(tx.objectStore('recurrentes').getAll())) nuevos += await apuntar(tx, r, hoy, ahora + nuevos);
+  return nuevos;
 });
 
 // Cambia todos los datos de una vez: si algo falla, quedan los anteriores.

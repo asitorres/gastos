@@ -15,8 +15,9 @@ export function lineaDelMes(movimientos, hoy) {
   const dias = new Map();
   for (const m of movimientos) {
     const d = partes(m.fecha).dia;
-    const suma = dias.get(d) || { gasto: 0, ingreso: 0 };
+    const suma = dias.get(d) || { gasto: 0, ingreso: 0, repetido: {} };
     suma[m.tipo] += m.importe;
+    if (m.recurrente) suma.repetido[m.tipo] = true;
     dias.set(d, suma);
   }
   const mayor = Math.max(1, ...[...dias.values()].flatMap((s) => [s.gasto, s.ingreso]));
@@ -38,12 +39,15 @@ export function lineaDelMes(movimientos, hoy) {
 
   for (const [d, suma] of dias) {
     const dosTipos = suma.gasto && suma.ingreso;
+    const separar = suma.repetido.gasto && suma.repetido.ingreso ? 5 : 2.5;
     for (const tipo of ['gasto', 'ingreso']) {
       if (!suma[tipo]) continue;
-      const cx = x(d) + (dosTipos ? (tipo === 'gasto' ? -2.5 : 2.5) : 0);
+      const cx = x(d) + (dosTipos ? (tipo === 'gasto' ? -separar : separar) : 0);
       const arriba = BASE - alto(suma[tipo]);
       const g = svg('g', { class: `barra ${tipo}${d > diaHoy ? ' futuro' : ''}` });
       g.append(svg('line', { x1: cx, x2: cx, y1: BASE, y2: arriba }));
+      // Un círculo distingue los cobros que se repiten.
+      if (suma.repetido[tipo]) g.append(svg('circle', { cx, cy: arriba, r: 4 }));
       s.append(g);
     }
   }
