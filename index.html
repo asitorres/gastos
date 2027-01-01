@@ -263,12 +263,16 @@
     <button type="button" class="fila" data-ir="ajustes-categorias" data-icono="seguir">Categorías</button>
   </div>
 
+  <h2>A tu gusto</h2>
+  <div class="grupo" id="preferencias"></div>
+
   <h2>Copia de tus datos</h2>
   <div class="grupo">
     <div class="fila"><span>Última copia</span><span class="valor" id="ultima-copia"></span></div>
     <button type="button" class="fila accion" id="exportar">Exportar todo</button>
     <button type="button" class="fila accion" id="importar">Importar una copia</button>
   </div>
+  <div class="grupo" id="preferencias-copia"></div>
   <input type="file" id="archivo" accept=".json,application/json" hidden>
   <p class="nota">Los datos solo están en este dispositivo. Guarda la copia en Archivos o en otro lugar seguro.</p>
 
@@ -292,12 +296,15 @@
     <h1>Categorías</h1>
     <span></span>
   </header>
+  <button type="button" id="ordenar" class="enlace" aria-pressed="false">Ordenar</button>
   <h2>Gasto</h2>
   <div class="grupo" id="cat-gasto"></div>
-  <button type="button" class="enlace" data-nueva="gasto">Añadir categoría de gasto</button>
+  <button type="button" class="enlace" data-catalogo="gasto">Añadir del catálogo</button>
+  <button type="button" class="enlace" data-nueva="gasto" aria-label="Crear una propia de gasto">Crear una propia</button>
   <h2>Ingreso</h2>
   <div class="grupo" id="cat-ingreso"></div>
-  <button type="button" class="enlace" data-nueva="ingreso">Añadir categoría de ingreso</button>
+  <button type="button" class="enlace" data-catalogo="ingreso">Añadir del catálogo</button>
+  <button type="button" class="enlace" data-nueva="ingreso" aria-label="Crear una propia de ingreso">Crear una propia</button>
 </main>
 
 <nav aria-label="Principal">
@@ -403,6 +410,11 @@
     <h2 id="titulo-cat" tabindex="-1"></h2>
     <div class="cuerpo">
       <label class="campo">Nombre <input id="nombre-cat" type="text" maxlength="20" autocomplete="off" enterkeyhint="done"></label>
+      <label class="campo" id="campo-visible">Mostrar al añadir <input id="visible-cat" type="checkbox" role="switch"></label>
+      <fieldset>
+        <legend>Color</legend>
+        <div id="colores-cat" class="colores siete"></div>
+      </fieldset>
       <fieldset>
         <legend>Icono</legend>
         <div id="iconos" class="rejilla iconos"></div>
@@ -415,6 +427,22 @@
         <button type="button" id="cancelar-cat">Cancelar</button>
         <button type="submit" id="guardar-cat" class="principal">Guardar</button>
       </div>
+    </footer>
+  </form>
+</dialog>
+
+<dialog id="hoja-catalogo" class="hoja" aria-labelledby="titulo-catalogo">
+  <form novalidate>
+    <h2 id="titulo-catalogo" tabindex="-1"></h2>
+    <div class="cuerpo">
+      <input id="buscar-categoria" class="buscador" type="search" placeholder="Buscar: gasolina, perro, luz…" aria-label="Buscar una categoría" autocomplete="off" enterkeyhint="search">
+      <div id="catalogo-categorias"></div>
+      <p id="sin-categorias" class="vacio" hidden>No está en el catálogo. Puedes crearla en Ajustes, Categorías.</p>
+    </div>
+    <footer>
+      <p id="error-catalogo" class="error" role="alert"></p>
+      <p id="estado-catalogo" class="nota" role="status"></p>
+      <button type="button" id="cerrar-catalogo" class="ancho"></button>
     </footer>
   </form>
 </dialog>

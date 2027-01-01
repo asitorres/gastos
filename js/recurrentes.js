@@ -34,7 +34,7 @@ $('colores').append(...COLORES.map((c, n) => {
 
 const siguiente = (r) => siguienteCobro(r, hoy());
 
-export function pintarCategoriasRecurrente() {
+export function pintarCategoriasRecurrente(incluir = borrador?.categoria) {
   const s = $('categoria-rec');
   const valor = s.value;
   s.replaceChildren();
@@ -43,7 +43,7 @@ export function pintarCategoriasRecurrente() {
     const g = crear('optgroup');
     g.label = titulo;
     for (const c of estado.categorias.values()) {
-      if (c.tipo !== tipo) continue;
+      if (c.tipo !== tipo || (c.oculta && c.id !== valor && c.id !== incluir)) continue;
       const o = crear('option', '', c.nombre);
       o.value = c.id;
       g.append(o);
@@ -80,7 +80,7 @@ export function abrirRecurrente(r, inicial = {}) {
   $('nombre-rec').value = borrador.nombre;
   $('importe-rec').value = r ? escribirImporte(r.importe).replace(/\s*€/, '') : '';
   const categoria = r?.categoria ?? CATEGORIA[grupo] ?? (sub ? 'otros-gastos' : 'casa');
-  if (estado.categorias.has(categoria)) $('categoria-rec').value = categoria;
+  if ($('categoria-rec').querySelector(`[value="${CSS.escape(categoria)}"]`)) $('categoria-rec').value = categoria;
   fechaInicial = (r ? siguiente(r) : hoy()) ?? '';
   $('fecha-rec').value = fechaInicial;
   $('ultimo-rec').checked = Boolean(r && fechaInicial && r.dia > partes(fechaInicial).dia);
