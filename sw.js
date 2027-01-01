@@ -1,6 +1,6 @@
 // Guarda la app entera para usarla sin conexión. Nunca toca los datos (IndexedDB).
 // Al publicar cambios hay que subir VERSION aquí y en js/version.js.
-const VERSION = '0.8.0';
+const VERSION = '0.8.1';
 const CACHE = `gastos-app-${VERSION}`;
 const EVENTO = 'gastos-evento';
 const ARCHIVOS = [

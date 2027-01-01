@@ -6,6 +6,7 @@
   --borde: #3a3a3e;
   --texto: #fff;
   --gris: #a3a3aa;
+  --foco: transparent; /* Safari marca el foco también al tocar: el cuadro solo se ve con teclado. */
   --hoy: #ffb938; /* Solo para el día de hoy. */
   --ingreso: #4cd07d;
   --exceso: #ff6b62;
@@ -19,6 +20,8 @@
   --borde-cristal: inset 0 1px .5px rgb(255 255 255 / .32), inset 0 0 0 .75px rgb(255 255 255 / .14), inset 0 -1px 1px rgb(255 255 255 / .12);
   --sombra: 0 10px 30px rgb(0 0 0 / .45);
 }
+
+.con-tabulador { --foco: var(--texto); }
 
 * { box-sizing: border-box; margin: 0; }
 [hidden] { display: none !important; }
@@ -45,7 +48,7 @@ body::before {
 
 button, input, select { font: inherit; color: inherit; }
 button { background: none; border: 0; padding: 0; cursor: pointer; touch-action: manipulation; -webkit-user-select: none; user-select: none; }
-:focus-visible { outline: 2px solid var(--texto); outline-offset: 2px; }
+:focus-visible { outline: 2px solid var(--foco); outline-offset: 2px; }
 
 .icono {
   width: 24px; height: 24px; flex: none;
@@ -94,7 +97,7 @@ button:disabled { opacity: .5; }
 .selector { position: relative; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin-top: 8px; color: var(--gris); font-size: 15px; }
 .selector::after { content: ''; width: 8px; height: 13px; background: currentColor; clip-path: polygon(50% 0, 100% 36%, 0 36%, 0 64%, 100% 64%, 50% 100%, 0 64%, 0 36%); }
 .selector select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; font-size: 17px; }
-.selector:has(:focus-visible) { outline: 2px solid var(--texto); border-radius: 8px; }
+.selector:has(:focus-visible) { outline: 2px solid var(--foco); border-radius: 8px; }
 .pantalla > section { margin-top: 32px; }
 .acciones { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 20px; }
 .acciones button { display: grid; justify-items: center; align-content: center; gap: 6px; min-width: 0; height: 72px; border-radius: 24px; background: rgb(255 255 255 / .1); box-shadow: var(--borde-cristal); font-size: 12px; font-weight: 500; }
@@ -103,7 +106,7 @@ button:disabled { opacity: .5; }
 .segmentos input, .fichas input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .segmentos label:has(:checked) { background: rgb(255 255 255 / .22); box-shadow: var(--borde-cristal); color: var(--texto); font-weight: 600; }
 .fichas label:has(:checked) { background: var(--texto); box-shadow: none; color: #000; font-weight: 600; }
-.segmentos label:has(:focus-visible), .fichas label:has(:focus-visible) { outline: 2px solid var(--texto); outline-offset: 2px; }
+.segmentos label:has(:focus-visible), .fichas label:has(:focus-visible) { outline: 2px solid var(--foco); outline-offset: 2px; }
 .sumas { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .sumas dt { color: var(--gris); font-size: 15px; }
 .sumas dd { color: var(--texto); text-align: left; font-size: 19px; font-weight: 600; }
@@ -364,7 +367,7 @@ legend { color: var(--gris); font-size: 15px; padding: 6px 0; }
 .rejilla.iconos label { min-height: 52px; }
 .rejilla input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .rejilla :is(label:has(:checked), .puesta) { background: var(--texto); color: #000; }
-.rejilla label:has(:focus-visible) { outline: 2px solid var(--texto); outline-offset: 1px; }
+.rejilla label:has(:focus-visible) { outline: 2px solid var(--foco); outline-offset: 1px; }
 
 .campo { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 52px; color: var(--gris); border-bottom: 1px solid var(--panel-2); }
 .campo:first-of-type { margin-top: 10px; }
@@ -395,7 +398,7 @@ legend { color: var(--gris); font-size: 15px; padding: 6px 0; }
 .valor-fin { display: none; color: var(--texto); }
 .sin-fin .valor-fin { display: block; }
 .sin-fin input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; }
-.sin-fin:focus-within { outline: 2px solid var(--texto); }
+.sin-fin:focus-within { outline: 2px solid var(--foco); }
 #campo-color { border-bottom: 1px solid var(--panel-2); padding-bottom: 6px; }
 #campo-color legend { font-size: 17px; }
 .nota:empty { display: none; }
@@ -407,7 +410,7 @@ legend { color: var(--gris); font-size: 15px; padding: 6px 0; }
 .colores input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; }
 .muestra { width: 32px; height: 32px; border-radius: 50%; }
 .colores :checked + .muestra { box-shadow: 0 0 0 3px var(--fondo), 0 0 0 5px var(--texto); }
-.colores :focus-visible + .muestra { outline: 2px solid var(--texto); outline-offset: 6px; }
+.colores :focus-visible + .muestra { outline: 2px solid var(--foco); outline-offset: 6px; }
 /* Color propio de una categoría: aclarado sobre negro, tal cual sobre blanco. */
 .icono.tenido { color: color-mix(in srgb, var(--tinte) 60%, #fff); }
 :is(.rejilla, .fichas) label:has(:checked) .tenido { color: var(--tinte); }
