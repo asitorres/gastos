@@ -40,6 +40,10 @@
     <div><dt>Ingresos</dt><dd id="ingresos"></dd></div>
   </dl>
   <p id="vacio" class="vacio" hidden>Aún no hay movimientos. Añade el primero con el botón +.</p>
+  <div class="grupo">
+    <button type="button" class="fila" data-ir="presupuesto" data-icono="seguir">Presupuesto <span id="resumen-presupuesto" class="valor"></span></button>
+    <button type="button" class="fila" data-ir="analisis" data-icono="seguir">Análisis</button>
+  </div>
   <section id="bloque-proximos" hidden>
     <h2>Próximos</h2>
     <dl class="sumas">
@@ -130,6 +134,62 @@
   </dl>
   <p id="sin-resultados" class="vacio" hidden></p>
   <div id="lista"></div>
+</main>
+
+<main id="analisis" class="pantalla" hidden>
+  <button type="button" class="volver" data-ir="inicio" data-icono="volver">Inicio</button>
+  <h1>Análisis</h1>
+  <div class="segmentos cuatro" role="radiogroup" aria-label="Periodo">
+    <label><input type="radio" name="periodo" value="1" checked>Este mes</label>
+    <label><input type="radio" name="periodo" value="3">3 meses</label>
+    <label><input type="radio" name="periodo" value="6">6 meses</label>
+    <label><input type="radio" name="periodo" value="12">12 meses</label>
+  </div>
+  <p id="rango-analisis" class="nota" role="status"></p>
+  <section>
+    <h2>Ingresos frente a gastos</h2>
+    <p class="rotulo">Balance</p>
+    <p id="balance-analisis" class="total"></p>
+    <div id="ingresos-frente"></div>
+  </section>
+  <section>
+    <h2>Gasto por categoría</h2>
+    <p id="sin-gastos" class="vacio">Sin gastos en este periodo.</p>
+    <ul id="por-categoria" class="medidas"></ul>
+  </section>
+  <section id="bloque-evolucion" hidden>
+    <h2>Evolución mensual</h2>
+    <p class="leyenda" aria-hidden="true"><span>Gastos</span><span class="ingreso">Ingresos</span></p>
+    <div id="evolucion"></div>
+    <table class="meses">
+      <thead><tr><th scope="col">Mes</th><th scope="col">Gastos</th><th scope="col">Ingresos</th><th scope="col">Balance</th></tr></thead>
+      <tbody id="tabla-meses"></tbody>
+    </table>
+  </section>
+  <section id="bloque-peso">
+    <h2>Peso de las suscripciones</h2>
+    <p id="peso" class="total"></p>
+    <div id="barra-peso"></div>
+    <p id="nota-peso" class="nota"></p>
+  </section>
+</main>
+
+<main id="presupuesto" class="pantalla" hidden>
+  <button type="button" class="volver" data-ir="inicio" data-icono="volver">Inicio</button>
+  <h1 id="titulo-presupuesto"></h1>
+  <p id="sin-presupuesto" class="vacio">Pon un límite al mes, en total o por categoría. La app te avisa al llegar al 80 % y al 100 %.</p>
+  <div id="presupuesto-total">
+    <p id="rotulo-queda" class="rotulo"></p>
+    <p id="queda" class="total"></p>
+    <div id="barra-total"></div>
+    <p id="gastado-total" class="nota"></p>
+    <p id="previsto-total" class="nota"></p>
+  </div>
+  <section id="bloque-por-categoria">
+    <h2>Por categoría</h2>
+    <ul id="presupuesto-categorias" class="medidas"></ul>
+  </section>
+  <button type="button" id="cambiar-presupuesto" class="principal ancho"></button>
 </main>
 
 <main id="ajustes" class="pantalla" hidden>
@@ -271,6 +331,25 @@
       <div class="botones">
         <button type="button" id="cancelar-rec">Cancelar</button>
         <button type="submit" id="guardar-rec" class="principal">Guardar</button>
+      </div>
+    </footer>
+  </form>
+</dialog>
+
+<dialog id="hoja-pre" class="hoja" aria-labelledby="titulo-pre">
+  <form id="form-pre" novalidate>
+    <h2 id="titulo-pre" tabindex="-1">Presupuesto al mes</h2>
+    <div class="cuerpo">
+      <div id="campo-total"></div>
+      <h3>Por categoría</h3>
+      <div id="campos-categorias"></div>
+      <p id="suma-pre" class="nota" role="status"></p>
+    </div>
+    <footer>
+      <p id="error-pre" class="error" role="alert"></p>
+      <div class="botones">
+        <button type="button" id="cancelar-pre">Cancelar</button>
+        <button type="submit" id="guardar-pre" class="principal">Guardar</button>
       </div>
     </footer>
   </form>

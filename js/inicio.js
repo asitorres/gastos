@@ -2,6 +2,7 @@
 import { anotarCambio, estado, sumar } from './estado.js';
 import { $, avisarError, plural } from './ui.js';
 import { ponerAjuste } from './datos.js';
+import { pintarResumenPresupuesto } from './presupuesto.js';
 import { crearLista } from './lista.js';
 import { previstos } from './recurrencia.js';
 import { lineaDelMes } from './linea.js';
@@ -75,6 +76,7 @@ export function pintarInicio({ nuevo } = {}) {
   $('titulo-por-cobrar').textContent = `Por cobrar en ${nombreMes(dia)}`;
   $('por-cobrar').textContent = escribirImporte(pendiente.ingreso);
   $('por-cobrar').parentElement.hidden = !pendiente.ingreso;
+  pintarResumenPresupuesto();
   $('bloque-proximos').hidden = !futuros.length;
   $('ver-proximos').hidden = futuros.length <= PROXIMOS;
   $('ver-proximos').textContent = todos ? 'Ver menos' : `Ver los ${plural(futuros.length, 'próximo', 'próximos')}`;

@@ -435,6 +435,8 @@ def parte_rendimiento(c, base, srv):
     prueba('Cada letra de la búsqueda tarda menos de 200 ms', t < 200, f'{t:.0f} ms')
     c.tocar('#quitar-filtros')
     c.js(f"{PONER_REC}({json.dumps([rec(f'k{i}', f'Cobro {i}', 500 + i, '2027-01-01', unidad='semana', generadoHasta='2099-01-01') for i in range(50)])})")
+    t = c.js("(async () => { const a = await import('./js/analisis.js'); document.querySelector('[name=periodo][value=\"12\"]').click(); const t = performance.now(); a.pintarAnalisis(); document.body.offsetHeight; return performance.now() - t; })()")
+    prueba('Análisis de 12 meses tarda menos de 200 ms', t < 200, f'{t:.0f} ms')
     t = c.js("(() => { const t = performance.now(); document.querySelector('nav [data-ir=calendario]').click(); document.body.offsetHeight; return performance.now() - t; })()")
     prueba('Abrir el calendario tarda menos de 300 ms', t < 300, f'{t:.0f} ms')
     c.tocar('nav [data-ir=historial]')
@@ -668,6 +670,10 @@ def parte_migracion1(c, base, srv):
 
 def parte_migracion2(c, base, srv):
     migrar(c, base, '8a6aaf3', '0.2.0')
+
+
+def parte_migracion3(c, base, srv):
+    migrar(c, base, 'a1de944', '0.3.0')
 
 
 def migrar(c, base, commit, version):
@@ -906,6 +912,159 @@ def parte_estrecho(c, base, srv):
     c.js("document.querySelector('nav [data-ir=calendario]').click()")
     c.js("document.getElementById('mes-hoy').click()")
     c.captura('39-calendario-6-semanas')
+
+
+ANALISIS = [('2026-02-28', 'gasto', 'casa', 1), ('2026-03-01', 'gasto', 'casa', 50000), ('2026-10-15', 'ingreso', 'nomina', 180000), ('2026-10-16', 'gasto', 'comida', 30000),
+            ('2026-11-01', 'gasto', 'comida', 25000), ('2026-12-31', 'gasto', 'ocio', 9000), ('2026-12-01', 'ingreso', 'nomina', 180000), ('2027-01-02', 'gasto', 'comida', 21000),
+            ('2027-01-05', 'gasto', 'ocio', 4000), ('2027-01-10', 'ingreso', 'nomina', 184250), ('2027-01-12', 'gasto', 'casa', 72000), ('2027-01-20', 'gasto', 'ocio', 99999)]
+
+
+def parte_analisis(c, base, srv):
+    decir('--- Análisis')
+    fijar_fecha(c, '2027-01-15T18:00:00')
+    c.app(base)
+    prueba('Sin presupuesto lo dice en Inicio', c.js("document.getElementById('resumen-presupuesto').textContent") == 'Sin definir')
+    c.tocar('[data-ir=analisis]')
+    c.captura('43-analisis-vacio')
+    movs = [{'id': f'a{n}', 'fecha': f, 'tipo': t, 'categoria': k, 'importe': i, 'cuenta': 'personal', 'nota': '', 'creado': 1} for n, (f, t, k, i) in enumerate(ANALISIS)]
+    movs.append({**movs[0], 'id': 's1', 'fecha': '2027-01-03', 'categoria': 'ocio', 'importe': 1299, 'nota': 'Netflix', 'recurrente': 'x', 'servicio': 'netflix', 'color': None})
+    movs.append({**movs[0], 'id': 's2', 'fecha': '2027-01-04', 'categoria': 'casa', 'importe': 5000, 'nota': 'Seguro', 'recurrente': 'y', 'servicio': None, 'color': None})
+    c.js(f"import('./js/datos.js').then(async (m) => {{ for (const x of {json.dumps(movs)}) await m.guardarMovimiento(x); }})")
+    a = lambda n: c.js(f"Promise.all([import('./js/analisis.js'), import('./js/datos.js')]).then(async ([m, d]) => m.analizar((await d.cargar()).movimientos, '2027-01-15', {n}))")
+    r = a(1)
+    prueba('Este mes: sin lo futuro ni otros meses', [r['gasto'], r['ingreso'], r['suscripciones']] == [103299, 184250, 1299], r)
+    prueba('Categorías de mayor a menor', [[x['id'], x['importe']] for x in r['categorias']] == [['casa', 77000], ['comida', 21000], ['ocio', 5299]])
+    prueba('3 meses', [a(3)['gasto'], a(3)['ingreso'], [m['mes'] for m in a(3)['meses']]] == [137299, 364250, ['2026-11', '2026-12', '2027-01']])
+    prueba('6 meses', a(6)['gasto'] == 167299)
+    r = a(12)
+    prueba('12 meses: desde febrero, con el cambio de año', r['gasto'] == 217300 and r['meses'][0] == {'mes': '2026-02', 'gasto': 1, 'ingreso': 0}, r['meses'][0])
+    prueba('La suma por meses y por categorías es el total', sum(m['gasto'] for m in r['meses']) == r['gasto'] == sum(x['importe'] for x in r['categorias']))
+    prueba('Porcentajes', c.js("import('./js/analisis.js').then((m) => [m.porcentaje(0, 5), m.porcentaje(1, 1000), m.porcentaje(999, 1000), m.porcentaje(5, 5), m.porcentaje(1, 0)])") == ['0 %', '<1 %', '99 %', '100 %', '0 %'])
+    c.app(base)
+    c.tocar('[data-ir=analisis]')
+    prueba('Peso de las suscripciones', c.js("document.getElementById('peso').textContent") == '1 %' and '12,99' in c.js("document.getElementById('nota-peso').textContent"))
+    c.captura('44-analisis-mes')
+    medir(c, 'Análisis', '.pantalla:not([hidden])')
+    for n, v in ((3, '45-analisis-3'), (12, '46-analisis-12')):
+        c.js(f"document.querySelector('[name=periodo][value=\"{n}\"]').click()")
+        prueba(f'{n} meses: una fila por mes', c.js("document.querySelectorAll('#tabla-meses tr').length") == n)
+        c.js("document.getElementById('bloque-evolucion').scrollIntoView()")
+        c.captura(v)
+        medir(c, f'Análisis de {n} meses', '.pantalla:not([hidden])')
+    c.js("Promise.all([import('./js/datos.js'), import('./js/estado.js')]).then(async ([d, e]) => { await d.guardarMovimiento({ id: 'caro', tipo: 'gasto', cuenta: 'personal', categoria: 'casa', importe: 123456789, fecha: '2027-01-14', nota: '', creado: 1 }); await e.recargar(); })")
+    c.cdp('Emulation.setDeviceMetricsOverride', width=375, height=667, deviceScaleFactor=2, mobile=True)
+    c.captura('53-analisis-importe-grande')
+    prueba('La tabla cabe con importes de un millón', c.js("(() => { const t = document.querySelector('.meses'); return t.offsetWidth <= t.parentElement.offsetWidth; })()"))
+    medir(c, 'Análisis a 375 px', '.pantalla:not([hidden])')
+    c.cdp('Emulation.setDeviceMetricsOverride', width=393, height=852, deviceScaleFactor=2, mobile=True)
+
+
+def parte_presupuesto(c, base, srv):
+    decir('--- Presupuesto')
+    f = fijar_fecha(c, '2027-01-15T18:00:00')
+    c.app(base)
+    ajuste = lambda k: c.js(f"import('./js/datos.js').then(async (m) => (await m.cargar()).ajustes.find((a) => a.clave === '{k}')?.valor ?? null)")
+    poner = lambda ident, v: c.js(f"(() => {{ const e = document.querySelector('#form-pre [data-id={ident}]'); e.value = '{v}'; e.dispatchEvent(new Event('input', {{ bubbles: true }})); }})()")
+    gastar = lambda n, cat, imp: c.js(f"Promise.all([import('./js/datos.js'), import('./js/estado.js')]).then(async ([d, e]) => {{ await d.guardarMovimiento({{ id: '{n}', tipo: 'gasto', cuenta: 'personal', categoria: '{cat}', importe: {imp}, fecha: '2027-01-14', nota: '', creado: 1 }}); await e.recargar(); }})")
+    aviso = lambda: c.js("document.querySelector('#aviso-presupuesto p')?.textContent ?? ''").replace('\u00a0', ' ')
+    prueba('Niveles exactos', c.js("import('./js/presupuesto.js').then((m) => [[7999, 10000], [8000, 10000], [9999, 10000], [10000, 10000], [10001, 10000], [0, 1]].map((x) => m.nivel(...x)))") == [0, 80, 80, 100, 100, 0])
+    c.tocar('[data-ir=presupuesto]')
+    c.captura('47-presupuesto-vacio')
+    c.tocar('#cambiar-presupuesto')
+    poner('total', '1.000')
+    poner('ocio', 'abc')
+    c.tocar('#guardar-pre')
+    prueba('Un importe que no se entiende no se guarda', 'Ocio' in c.js("document.getElementById('error-pre').textContent") and ajuste('presupuesto') is None)
+    poner('ocio', '50')
+    poner('casa', '1.200,50')
+    prueba('Avisa si las categorías suman más que el total', '250,50' in c.js("document.getElementById('suma-pre').textContent"))
+    c.captura('48-cambiar-presupuesto')
+    medir(c, 'Cambiar presupuesto', '#hoja-pre')
+    poner('casa', '')
+    poner('comida', '300')
+    c.tocar('#guardar-pre')
+    c.esperar("!document.getElementById('hoja-pre').open", 'el guardado')
+    prueba('Guarda en céntimos y lo vacío no cuenta', ajuste('presupuesto') == {'total': 100000, 'categorias': {'comida': 30000, 'ocio': 5000}}, ajuste('presupuesto'))
+    gastar('g1', 'ocio', 3999)
+    prueba('Al 79 % no avisa', aviso() == '')
+    gastar('g2', 'ocio', 1)
+    prueba('Al 80 % avisa', 'Ocio: 80 % gastado' in aviso(), aviso())
+    prueba('En Presupuesto el aviso queda encima del título, sin taparlo', c.js("document.getElementById('aviso-presupuesto').getBoundingClientRect().bottom <= document.querySelector('#presupuesto .volver').getBoundingClientRect().top"))
+    c.js("document.querySelector('nav [data-ir=inicio]').click()")
+    c.esperar("!document.getElementById('inicio').hidden", 'Inicio')
+    c.tocar('#aviso-presupuesto button')
+    time.sleep(.2)
+    c.app(base)
+    prueba('Con «Vale» no se repite al abrir', aviso() == '' and ajuste('presupuesto-visto')['niveles'] == {'ocio': 80}, [aviso(), ajuste('presupuesto-visto')])
+    gastar('g3', 'ocio', 1000)
+    prueba('Al 100 % avisa otra vez', 'Ocio: agotado' in aviso(), aviso())
+    gastar('g4', 'ocio', 250)
+    gastar('g5', 'casa', 80000)
+    prueba('Por encima, dice cuánto, y también el total', 'Ocio: exceso de 2,50 €' in aviso() and 'Total: 85 % gastado' in aviso(), aviso())
+    c.captura('49-inicio-aviso-presupuesto')
+    c.tocar('[data-ir=presupuesto]')
+    time.sleep(.3)
+    c.captura('50-presupuesto')
+    medir(c, 'Presupuesto', '.pantalla:not([hidden])')
+    prueba('Lo que queda', c.js("document.getElementById('queda').textContent") == '147,50\u00a0€')
+    gastar('g6', 'casa', 20000)
+    c.captura('51-presupuesto-superado')
+    prueba('Superado en rojo', c.js("document.getElementById('queda').classList.contains('exceso')") and c.js("document.getElementById('rotulo-queda').textContent") == 'Te has pasado en')
+    c.js("document.querySelector('[data-ir=historial]').click()")
+    c.esperar("document.getElementById('aviso-presupuesto')?.offsetParent !== null", 'el aviso')
+    c.js("document.body.style.minHeight = '3000px'; scrollTo(0, 900)")
+    prueba('El aviso se ve con la lista desplazada', c.js("document.getElementById('aviso-presupuesto').getBoundingClientRect().top") >= 0)
+    c.captura('52-aviso-desplazado')
+    c.js("document.body.style.minHeight = ''; document.querySelector('nav [data-ir=inicio]').click()")
+    c.js("document.getElementById('aviso-copia')?.remove()")
+    c.cdp('Emulation.setSafeAreaInsetsOverride', insets={'top': 59, 'bottom': 34})
+    c.js("document.querySelector('#inicio [data-ir=presupuesto]').click()")
+    time.sleep(.2)
+    arriba = c.js("[document.getElementById('aviso-presupuesto').getBoundingClientRect().top, document.querySelector('#presupuesto .volver').getBoundingClientRect().top]")
+    c.captura('54-presupuesto-zona-segura')
+    prueba('Con zona segura, ni el aviso ni «Inicio» quedan bajo la hora', arriba[0] >= 59 and arriba[1] > arriba[0], arriba)
+    c.js("document.querySelector('nav [data-ir=inicio]').click()")
+    time.sleep(.2)
+    c.captura('55-inicio-zona-segura')
+    c.cdp('Emulation.setSafeAreaInsetsOverride', insets={})
+    c.tocar('#aviso-presupuesto button')
+    time.sleep(.2)
+    gastar('g7', 'comida', 24000)
+    prueba('Solo avisa de lo nuevo', 'Comida: 80 %' in aviso() and 'Ocio' not in aviso(), aviso())
+    c.tocar('[data-ir=presupuesto]')
+    c.tocar('#cambiar-presupuesto')
+    poner('ocio', '200')
+    c.tocar('#guardar-pre')
+    c.esperar("!document.getElementById('hoja-pre').open", 'el guardado')
+    prueba('Cambiar un límite no repite los avisos de los demás', 'Total' not in aviso() and ajuste('presupuesto-visto')['niveles'] == {'total': 100}, ajuste('presupuesto-visto'))
+    c.js("document.querySelector('nav [data-ir=inicio]').click()")
+    c.tocar('#aviso-presupuesto button')
+    time.sleep(.2)
+    gastar('g8', 'ocio', 12000)
+    prueba('Con el límite nuevo, vuelve a avisar', 'Ocio: 86 %' in aviso(), aviso())
+    c.tocar('[data-ir=presupuesto]')
+    c.js("window.put = IDBObjectStore.prototype.put; IDBObjectStore.prototype.put = function (v) { if (v.clave === 'presupuesto-visto') throw new DOMException('x', 'QuotaExceededError'); return window.put.apply(this, arguments); }")
+    c.tocar('#cambiar-presupuesto')
+    poner('total', '5')
+    c.tocar('#guardar-pre')
+    c.esperar("document.getElementById('error-pre').textContent.includes('espacio')", 'el error')
+    c.js('IDBObjectStore.prototype.put = window.put')
+    prueba('Si no se guarda, avisa y no cambia', ajuste('presupuesto')['total'] == 100000)
+    c.tocar('#cancelar-pre')
+    t = c.js("Promise.all([import('./js/copia.js'), import('./js/datos.js')]).then(async ([a, d]) => JSON.stringify(a.hacerCopia(await d.cargar(), '2027-01-15')))")
+    leida = lambda x: c.js(f"import('./js/copia.js').then((m) => m.leerCopia({json.dumps(json.dumps(x))}).ajustes.map((a) => a.clave)).catch((e) => e.message)")
+    d = json.loads(t)
+    prueba('La copia lleva el presupuesto, sin los avisos vistos', 'presupuesto' in leida(d) and 'presupuesto-visto' not in leida(d), leida(d))
+    for a in d['ajustes']:
+        if a['clave'] == 'presupuesto':
+            a['valor']['categorias']['ocio'] = -5
+    prueba('Rechaza un presupuesto imposible', leida(d) == 'El presupuesto de la copia no es válido.', leida(d))
+    c.js("import('./js/datos.js').then((m) => m.borrarCategoria('ocio', 'casa'))")
+    prueba('Borrar una categoría quita su presupuesto', ajuste('presupuesto')['categorias'] == {'comida': 30000})
+    c.cdp('Page.removeScriptToEvaluateOnNewDocument', identifier=f)
+    fijar_fecha(c, '2027-02-01T09:00:00')
+    c.app(base)
+    prueba('Mes nuevo: empieza de cero y sin avisos', aviso() == '' and 'Quedan 1.000,00' in c.js("document.getElementById('resumen-presupuesto').textContent"))
 
 
 def parte_cobros(c, base, srv):
@@ -1333,7 +1492,7 @@ def parte_resistencia(c, base, srv):
 
 
 # Las de rendimiento van solas, para que las demás no alteren los tiempos.
-PARTES = {'migracion1': parte_migracion1, 'migracion2': parte_migracion2, 'suscripciones': parte_suscripciones, 'cobros': parte_cobros, 'estrecho': parte_estrecho, 'calendario': parte_calendario, 'cat_incierta': parte_categoria_incierta, 'movimientos': parte_movimientos, 'categorias': parte_categorias, 'copias': parte_copias, 'incierto': parte_incierto, 'bloqueos': parte_bloqueos, 'resistencia': parte_resistencia, 'uso': parte_uso, 'diseno': parte_diseno, 'sinconexion': parte_sinconexion, 'rendimiento': parte_rendimiento}
+PARTES = {'migracion1': parte_migracion1, 'migracion2': parte_migracion2, 'migracion3': parte_migracion3, 'suscripciones': parte_suscripciones, 'cobros': parte_cobros, 'analisis': parte_analisis, 'presupuesto': parte_presupuesto, 'estrecho': parte_estrecho, 'calendario': parte_calendario, 'cat_incierta': parte_categoria_incierta, 'movimientos': parte_movimientos, 'categorias': parte_categorias, 'copias': parte_copias, 'incierto': parte_incierto, 'bloqueos': parte_bloqueos, 'resistencia': parte_resistencia, 'uso': parte_uso, 'diseno': parte_diseno, 'sinconexion': parte_sinconexion, 'rendimiento': parte_rendimiento}
 
 
 def ejecutar_parte(nombre):

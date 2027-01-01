@@ -89,7 +89,8 @@ function intento(almacenes, modo, trabajo) {
       tx.oncomplete = () => fin(bien)(resultado);
       tx.onerror = () => { fallo ||= tx.error; };
       tx.onabort = () => fin(mal)(fallo || tx.error || new Error('Operación cancelada.'));
-      Promise.resolve(trabajo(tx)).then((v) => { resultado = v; }, (e) => {
+      // Dentro de la promesa: un error inmediato también anula lo ya escrito.
+      new Promise((listo) => { listo(trabajo(tx)); }).then((v) => { resultado = v; }, (e) => {
         fallo ||= e;
         try { tx.abort(); } catch { /* ya anulada */ }
       });
@@ -147,10 +148,15 @@ export const borrarMovimiento = (id) => transaccion(['movimientos'], 'readwrite'
 
 export const ponerAjuste = (clave, valor) => transaccion(['ajustes'], 'readwrite', (tx) => pedir(tx.objectStore('ajustes').put({ clave, valor })));
 
+// Varios a la vez, todo o nada.
+export const ponerAjustes = (valores) => transaccion(['ajustes'], 'readwrite', async (tx) => {
+  for (const [clave, valor] of Object.entries(valores)) await pedir(tx.objectStore('ajustes').put({ clave, valor }));
+});
+
 export const guardarCategoria = (c) => transaccion(['categorias'], 'readwrite', (tx) => pedir(tx.objectStore('categorias').put(c)));
 
-// Borra la categoría y pasa sus movimientos a otra, todo o nada.
-export const borrarCategoria = (id, destino) => transaccion(['movimientos', 'categorias', 'recurrentes'], 'readwrite', async (tx) => {
+// Borra la categoría y pasa sus movimientos a otra, todo o nada. Su presupuesto se quita.
+export const borrarCategoria = (id, destino) => transaccion(['movimientos', 'categorias', 'recurrentes', 'ajustes'], 'readwrite', async (tx) => {
   const categorias = tx.objectStore('categorias');
   const movimientos = tx.objectStore('movimientos');
   const [vieja, nueva] = await Promise.all([pedir(categorias.get(id)), pedir(categorias.get(destino))]);
@@ -162,6 +168,11 @@ export const borrarCategoria = (id, destino) => transaccion(['movimientos', 'cat
     ...repetidos.filter((x) => x.categoria === id).map((x) => pedir(recurrentes.put({ ...x, categoria: destino }))),
     pedir(categorias.delete(id)),
   ]);
+  const p = await pedir(tx.objectStore('ajustes').get('presupuesto'));
+  if (p?.valor?.categorias?.[id]) {
+    delete p.valor.categorias[id];
+    await pedir(tx.objectStore('ajustes').put(p));
+  }
 });
 
 export async function guardarRecurrente(r) {

@@ -11,6 +11,8 @@ import { pintarCalendario } from './calendario.js';
 import { entrarCatalogo, pintarCatalogo, pintarSuscripciones } from './suscripciones.js';
 import { abrirRecurrente, despuesDeCrear, pintarCategoriasRecurrente } from './recurrentes.js';
 import { pintarCopia } from './copia.js';
+import { pintarAnalisis } from './analisis.js';
+import { pintarAvisoPresupuesto, pintarPresupuesto } from './presupuesto.js';
 
 /* ---------- Pantallas ---------- */
 
@@ -20,10 +22,13 @@ const pintores = {
   calendario: pintarCalendario,
   suscripciones: pintarSuscripciones,
   catalogo: pintarCatalogo,
+  analisis: pintarAnalisis,
+  presupuesto: pintarPresupuesto,
   ajustes: () => { $('cuantos').textContent = numero(estado.movimientos.length); },
   'ajustes-categorias': pintarCategoriasAjustes,
 };
-const ENCIMA = ['ajustes', 'ajustes-categorias', 'catalogo'];
+const ENCIMA = ['ajustes', 'ajustes-categorias', 'catalogo', 'analisis', 'presupuesto'];
+const PESTANA = { catalogo: 'suscripciones', analisis: 'inicio', presupuesto: 'inicio' };
 let pantalla = 'inicio';
 
 // Solo se pinta la pantalla que se ve; las demás, al entrar.
@@ -31,15 +36,17 @@ alCambiar((detalle) => {
   pintarCategorias();
   pintarCategoriasRecurrente();
   pintarCopia();
+  pintarAvisoPresupuesto();
   pintores[pantalla](detalle);
 });
 
 function ir(destino) {
   pantalla = destino;
+  document.documentElement.dataset.pantalla = destino;
   for (const p of document.querySelectorAll('.pantalla')) p.hidden = p.id !== destino;
   for (const b of document.querySelectorAll('[data-ir]')) {
     if (b.dataset.ir === destino) b.setAttribute('aria-current', 'page');
-    else if (destino === 'catalogo' && b.dataset.ir === 'suscripciones') b.setAttribute('aria-current', 'true');
+    else if (b.dataset.ir === PESTANA[destino]) b.setAttribute('aria-current', 'true');
     else b.removeAttribute('aria-current');
   }
   if (estado.listo) (destino === 'catalogo' ? entrarCatalogo : pintores[destino])();
@@ -129,7 +136,7 @@ async function iniciar() {
 for (const e of document.querySelectorAll('[data-icono]')) e.prepend(icono(e.dataset.icono));
 $('version').textContent = VERSION;
 
-// Ajustes, Categorías y el catálogo se abren encima: se vuelve con el gesto de iOS o con su botón.
+// Estas pantallas se abren encima: se vuelve con el gesto de iOS o con su botón.
 for (const b of document.querySelectorAll('[data-ir]')) {
   b.onclick = () => {
     const destino = b.dataset.ir;
