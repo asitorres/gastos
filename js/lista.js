@@ -35,6 +35,8 @@ export function crearLista(contenedor, { meses = false } = {}) {
         cuerpo.append(s);
       }
       ul.append(fila(m, m.id === nuevo));
+      // Alto previsto del día mientras no se ve: sin él, la lista salta al repintarse.
+      ul.parentElement.style.setProperty('--filas', ul.childElementCount);
     }
   }
 
